@@ -16,19 +16,19 @@ Không cần zip script sẵn. **File này là nguồn sự thật.** Khi xong, 
 5. Logout khi **tắt app Orca** (không mỗi tab agent), trừ lifecycle Claude theo task ở trên.
 6. Logout **không** reset quota Anthropic.
 7. Không commit credentials / `.credentials.json` vào git.
-8. **Session Cursor (tuỳ chọn):** ưu tiên reuse pane khi tiện; spawn khi role cần (Test writer / Reviewer-5a). **Pre-gather (§0.8 / `_PRE_GATHER.md`):** phase lớn / diff·log·ảnh nặng → **Antigravity** (factual only: filtered diff, sanitized test/smoke, regex checklist) → `*-pre-gather.md` → **5a Cursor** verdict. Fix-only nhỏ → bỏ qua AG. AG **không** `Approved`|`Blocked`.
+8. **Ngân sách token:** ~30% viết = Implementer **Cursor**; ~70% kiểm = Test writer **Antigravity** (test, chạy, gói bằng chứng `_PRE_GATHER.md`). Reviewer-5a **Cursor** chỉ đọc gói đó. Test writer không `Approved`|`Blocked`. Hết quota Antigravity trên pane 05: dừng và đăng nhập lại đúng pane, không đổ test sang Cursor.
 9. **SDD theo guide tiếng Việt:** đọc + làm theo `Spec Driven Development Guide - Vietnamese.md` (cạnh repo / copy theo máy). Spec lõi **4 file** trong `specs/` (+ living: `task-delta`, gap, handoff, agent-reports); **một phase/task một lần**; sau mỗi lần triển khai → tick plan + `specs/change-log.md` + **`specs/task-delta.md`** (**Task** = làm gì/mục đích + đổi gì + link `#L…` **chỉ** chỗ sửa; click **phải** nhảy đúng dòng đã đổi — cấm lazy `#L1` trên file đã edit; **không** dán before/after; cấm chỉ ghi số phase) + cách test; đổi quy ước playbook → sync `orca_setup/`.
 10. **Cổng review mỗi feature (§6c):** Implement → Review vs acceptance → Fix-only nếu Blocked → `Approved` rồi mới task kế. Cấm nhảy task khi chưa Approved.
 11. Playbook này là **template mọi project** trên máy (không chỉ FGS); FGS chỉ là repo mang file đi.
-12. **Coordinator (ô Spec/Cursor) chỉ điều phối:** phân loại câu hỏi → dispatch đúng role (§15b). **Ưu tiên agent trong quy ước:** task mà role canonical làm được → dùng đúng agent đó (Implementer=Antigravity, 5a=Cursor, Planner/5b=Claude, …); không thay vì “thông minh hơn” trừ user Explicit hoặc agent quy ước không launch được. Không tự đọc docs/repo để tổng kết thay Explorer; không code thay Implementer; không viết spec/plan thay Planner (kể cả sau khi user *Approve* design trong grill) — trừ meta-setup khung Orca hoặc user Explicit bảo Coordinator làm. **Hotfix / ops / “sửa nhanh trong chat” cũng vậy:** Coord **cấm** tự patch code; phải `worker-start` **Implementer** → **Reviewer** (§6c) đủ vòng (Fix-only nếu Blocked) rồi mới coi xong — trừ user Explicit *Coord tự làm*. **Không** bỏ qua cổng §6c.
+12. **Coordinator (ô Spec/Cursor) chỉ điều phối:** phân loại câu hỏi → dispatch đúng role (§15b). **Ưu tiên agent trong quy ước:** Implementer=Cursor, Test=Antigravity, 5a=Cursor, Planner/5b=Claude. Không thay vì “thông minh hơn” trừ user Explicit hoặc agent quy ước không launch được. Không tự đọc docs/repo để tổng kết thay Explorer; không code thay Implementer; không viết spec/plan thay Planner (kể cả sau khi user *Approve* design trong grill) — trừ meta-setup khung Orca hoặc user Explicit bảo Coordinator làm. **Hotfix / ops / “sửa nhanh trong chat” cũng vậy:** Coord **cấm** tự patch code; phải `worker-start` **Implementer (Cursor)** → **Test writer (Antigravity, có test hồi quy)** → **Reviewer** (§6c) đủ vòng (Fix-only nếu Blocked) rồi mới coi xong — trừ user Explicit *Coord tự làm*. **Không** bỏ qua cổng §6c.
 13. **Mọi agent phải báo về Coordinator khi xong** (§15c): ghi `specs/agent-reports/*` + `worker_done` (khi có dispatch). Chỉ in trong pane = **chưa xong**. Coordinator bắt buộc đọc report rồi mới đưa hướng đi tiếp.
 14. **Auto-wake Coordinator (§15e) — bắt buộc:** pane Cursor thường **không** nhận `worker_done` thành turn mới. Sau mỗi `worker-start`, Coordinator **phải** chạy `orca-coord-watch --run <runId> --terminal <coordTerm> --workdir <project>`. Không chờ user nhắc / paste ảnh.
 15. **Vòng điều phối đến hết nhiệm vụ (§15f) — bắt buộc:** khi nhận wake/report → tóm tắt user → **ngay** dispatch bước tiếp (đúng role) → lặp cho đến khi hết checklist wave / user Explicit dừng. Cấm dừng giữa chừng chỉ vì “đã báo một lần”.
 16. **Lane song song có điều kiện (§15g):** được nhân bản Implementer (04a/04b…) **chỉ khi** plan có `parallel_ok` + `touches` không giao; mỗi lane vẫn đủ cổng §6c. Fail-closed nếu overlap. Shared specs = một writer sau Approved.
 17. **Verify sau task lớn** (§18): tool check trước; AI không thay lint/typecheck/unit; review đối kháng + bằng chứng; eval metric khi có ground truth.
-18. **Tên tab/session Orca bắt buộc** theo bảng §15d (vd. `03 Planner (Claude)`). Mỗi lần `agent launch` / tạo pane / rename: đặt đúng title đó — không để tên mặc định agent. Nhân bản Implementer: `04a Implementer (Antigravity)`, `04b Implementer (Antigravity)`.
-19. **Skill theo role (§15g Skill matrix):** Coord Cursor = `using-superpowers` + orchestration; Planner Claude = **`grill-me`** rồi plan; Implementer AG = **`ponytail`**; Reviewer = verify (+ `ponytail-review` nếu AG). Skill không tự cross-runtime — ghi trong `roles/*.md` + brief.
-20. **`turn_start_unobserved` / stall:** không để lane đứng im. Sau ~1–2 phút vẫn `start_unknown`/idle → abandon + retry canonical khác hoặc Cursor overflow; sau re-auth AG → probe rồi **giao việc ngay**.
+18. **Tên tab/session Orca bắt buộc** theo bảng §15d (vd. `03 Planner (Claude)`). Mỗi lần `agent launch` / tạo pane / rename: đặt đúng title đó — không để tên mặc định agent. Nhân bản Implementer: `04a Implementer (Cursor)`, `04b Implementer (Cursor)`.
+19. **Skill theo role (§15g Skill matrix):** Coord Cursor = `using-superpowers` + orchestration; Planner Claude = **`grill-me`** rồi plan; Implementer Cursor = **`ponytail`**; Test Antigravity = chạy kiểm + gói bằng chứng; Reviewer-5a Cursor = đọc proof. Skill không tự cross-runtime — ghi trong `roles/*.md` + brief.
+20. **`turn_start_unobserved` / stall:** không để lane đứng im. Sau ~1–2 phút vẫn `start_unknown`/idle → abandon + retry. Pane 05 (Test) hết quota Antigravity: không overflow sang Cursor; re-auth đúng pane rồi giao tiếp. Implementer Cursor hết token: overflow Antigravity chỉ cho việc viết, rồi đóng pane thừa.
 
 ---
 
@@ -165,11 +165,12 @@ New feature request
         ┌───────────┴───────────┐                                     │
         ▼                       ▼                                     │
 3 Implementer            4 Test writer                                │
-  (một task [ ] thôi)     (acceptance của task đó)                    │
+  Cursor, ~30%            Antigravity, ~70%                           │
+  (một task [ ] thôi)     (test + chạy + gói bằng chứng)              │
         │                       │                                     │
         └──────────┬────────────┘                                     │
                    ▼                                                  │
-            5a Reviewer Cursor                                        │
+            5a Reviewer Cursor (đọc proof, nhẹ)                       │
                vs product-spec + test-plan                            │
                    │                                                  │
             Approved?──no──► Fix-only (3/4) ──► 5a lại                │
@@ -217,7 +218,8 @@ Nguồn: `Spec Driven Development Guide - Vietnamese.md` trong gói này (và b�
 | Test acceptance | Test writer | Map acceptance → test; song song Implementer trên cùng task |
 | Review | Reviewer 5a → (tuỳ) 5b | So `product-spec` + `test-plan`: pass / fail / missing; `Approved` \| `Blocked` + bằng chứng |
 | Fix | Implementer / Test | **Chỉ** lỗi của task hiện tại; cập nhật `change-log`; **không** mở task mới |
-| Lặp | Coordinator | Chỉ khi `Approved` → dispatch unchecked task tiếp theo |
+| Người bấm demo | User | Sau `Approved`: làm đúng dòng `demo` của lát đó. Hỏng → Fix-only cùng lát. User Explicit *bỏ qua bấm* thì mới được qua |
+| Lặp | Coordinator | `Approved` và demo đã bấm (hoặc user bỏ qua) → dispatch `[ ]` kế, đúng `depends` |
 | Gap tracker | Implementer / Reviewer | Khi `Approved` hạng mục gắn G\*: cập nhật hàng tương ứng trong `specs/gap-analysis-quy-trinh-product-agent.md` (§0 Protocol) |
 
 Coordinator **cấm** bỏ qua cổng review. Worker **cấm** tự nhảy sang task kế trong cùng một turn sau khi implement. Coordinator kiểm tra gap tracker đã khớp trước khi mở task kế liên quan G\*.
@@ -239,14 +241,26 @@ Nguồn: guide VN **Bước 3** (đã sửa: ví dụ 7 phase chỉ là greenfie
 **Tiêu chí pass (sửa plan đến khi đạt):**
 
 1. Chỉ việc in-scope; out-of-scope / Non-goals không thành `[ ]`.
-2. Mỗi `[ ]` một slice kiểm chứng được.
-3. Có acceptance hoặc cách test.
+2. Mỗi `[ ]` là một lát dọc: xuyên các lớp của việc đó và tự chạy được, không phải “làm hết một lớp”.
+3. Có `demo`: một lệnh hoặc một thao tác chứng minh lát đó chạy.
 4. Có files/touches; song song thì đủ §15g metadata.
-5. `depends` / thứ tự rõ.
+5. `depends` ghi lát nào phải xong trước. Thiếu blocker thì ghi `depends: none`.
 6. Không đổi kiến trúc lén.
 7. MVP — cắt nice-to-have khỏi wave hiện tại.
 
 Report Planner: `plan_self_review: pass` (+ bullet nếu đã rewrite). Chi tiết: `roles/02-planner.md`.
+
+Mỗi `[ ]` trong `implementation-plan.md` có dạng:
+
+```markdown
+- [ ] <một hành vi kiểm được>
+  - **layers:** API, domain, storage, test
+  - **demo:** <một lệnh hoặc một thao tác>
+  - **depends:** <id lát trước, hoặc none>
+  - **touches:** <path>
+```
+
+`layers` chỉ liệt kê lớp lát này thực sự đụng. Có màn hình thì thêm `UI`. Không bắt mọi lát có database. Không chia một tính năng thành ticket ngang “xong hết API” rồi “xong hết UI”.
 
 ---
 
@@ -254,13 +268,12 @@ Report Planner: `plan_self_review: pass` (+ bullet nếu đã rewrite). Chi ti�
 
 | # | Session | AI | Mức token | Việc làm |
 |---|---------|-----|-----------|----------|
-| 1 | Explorer | **Antigravity** (context lớn / Gemini Flash High) | **Nặng** | Đọc cả repo; tạo `REPO_DIGEST.md`: cấu trúc, module chính, conventions, chỗ cần sửa / rủi ro, cách chạy-test. **Không sửa production code.** |
+| 1 | Explorer | **Antigravity** (context lớn / Gemini Flash High) | **Nặng**, một lần mỗi wave | Đọc cả repo; tạo `REPO_DIGEST.md`: cấu trúc, module chính, conventions, chỗ cần sửa / rủi ro, cách chạy-test. **Không sửa production code.** |
 | 2 | Planner | **Claude Code (plan-mode)** → fallback cursor→antigravity | **Nhẹ** | Đọc digest + then-chốt; cập nhật **4 file** `specs/`; review MVP spec + **tự review plan §6d** (`plan_self_review: pass`). Số phase theo scope — không cố định. **Không implement.** Xong → logout Claude. |
-| 3 | Implementer (1–2 session) | **Antigravity** trên **worktree riêng** (`new-child`) | **Nặng nhất** | **Một** task `[ ]` mỗi vòng; test/lint xanh; sau đó **dừng** chờ review — không tự mở task kế. Fix-only khi Reviewer `Blocked`. |
-| 4 | Test writer | **Cursor** → fallback antigravity | **Vừa** | Test từ acceptance của **cùng** task; song song 3 được. Không nhảy task khi chưa Approved. |
-| 5a | Reviewer round 1 | **Cursor** → fallback antigravity | **Vừa** | So product-spec + test-plan (+ digest pre-gather nếu có); `Approved`\|`Blocked`. Gate §6c. |
-| 5a′ | Pre-gather (trước 5a) | **Antigravity** | **Vừa** | Chỉ factual (`_PRE_GATHER.md`); phase lớn bắt buộc cân nhắc; Fix-only nhỏ skip. |
-| 5b | Reviewer round 2 | **Claude Code** → fallback | **Nhẹ** | Filtered diff + logic nhạy cảm. Xong → logout Claude. Cũng là cổng `Approved`\|`Blocked`. |
+| 3 | Implementer (1–2 session) | **Cursor** → fallback antigravity chỉ khi Cursor hết token | **~30%** | **Một** task `[ ]` mỗi vòng, diff nhỏ; rồi **dừng**. Fix-only khi Reviewer `Blocked`. |
+| 4 | Test writer | **Antigravity**. Hết quota: re-auth pane 05, không sang Cursor | **~70%** | Test acceptance cùng task, chạy lệnh, gói bằng chứng (`_PRE_GATHER.md`). Song song 3 được. Không verdict. |
+| 5a | Reviewer round 1 | **Cursor** → hết token thì Claude, không Antigravity | **Nhẹ** | Đọc gói bằng chứng vs product-spec + test-plan; `Approved`\|`Blocked`. Gate §6c. |
+| 5b | Reviewer round 2 | **Claude Code** → fallback | **Nhẹ** | Logic nhạy cảm, model khác người viết code. Xong → logout Claude. Cũng là cổng `Approved`\|`Blocked`. |
 
 **Output bắt buộc theo bước:** `REPO_DIGEST.md` → `specs/` (4 file) → (lặp) code/tests một task → review Approved → task kế → Done.  
 *(Alias cũ `SPEC.md`/`PLAN.md` = nội dung tương đương `specs/product-spec.md` + `specs/implementation-plan.md` — ưu tiên layout guide VN.)*
@@ -274,6 +287,8 @@ Chuỗi cố định: **claude → cursor → antigravity**.
 - Ngưỡng: `AGENT_FALLBACK_THRESHOLD` (mặc định **95** = `usedPercent` session/weekly).
 - Cursor ít khi có % → khi UI báo hết: `agent-fallback mark-exhausted cursor`
 - Xem: `agent-fallback status` / `resolve <preferred>`
+- **Ngoại lệ Test writer:** preferred là `antigravity` (cuối chuỗi). Hết quota thì resolver vẫn trả `antigravity`. Coordinator không được đổi tay sang Cursor; dừng và re-auth pane `05 Test writer (Antigravity)`.
+- **Ngoại lệ Reviewer-5a:** nếu `resolve cursor` ra `antigravity`, bỏ kết quả đó và dùng Claude. Antigravity vừa là người chạy test.
 
 ---
 
@@ -467,9 +482,9 @@ Kèm `AGENTS.md` ở root project (rule hành vi agent — luôn đọc specs tr
 | Coordinator / Spec | Cursor | **Chỉ điều phối** — xem §15b; sync `specs/` khi cần sau khi role báo xong |
 | Explorer | Antigravity | Đọc repo/docs/specs → digest / tổng kết trạng thái / tìm artifact |
 | Planner / Reviewer-5b | Claude | Login→làm→logout |
-| Implementer | Antigravity | Code theo plan; worktree `new-child` khi nặng |
-| Test writer / Reviewer-5a | Cursor | Reuse pane nếu có; spawn khi cần |
-| Pre-gather (diff lọc / log sạch / checklist máy / ảnh) | **Antigravity** → `*-pre-gather.md` | Trước 5a Cursor; không thay Approved\|Blocked (`_PRE_GATHER.md`) |
+| Implementer | Cursor | ~30% code; `new-child` chỉ khi brief yêu cầu |
+| Test writer | Antigravity | ~70% test + chạy + gói bằng chứng (`_PRE_GATHER.md`). Không verdict |
+| Reviewer-5a | Cursor | Đọc gói bằng chứng; reuse pane `06` |
 
 Ưu tiên inject/dispatch vào pane đang mở khi đủ; spawn worker mới không bị cấm nếu role/workload cần.
 
@@ -484,8 +499,8 @@ Mọi lần mở khung làm việc hoặc spawn role, **đặt title đúng chu�
 | 01 | `01 Spec / Coordinator` | Cursor | Điều phối |
 | 02 | `02 Explorer (Antigravity)` | Antigravity | Explorer |
 | 03 | `03 Planner (Claude)` | Claude | Planner |
-| 04 | `04 Implementer (Antigravity)` | Antigravity | Implementer |
-| 05 | `05 Test writer (Cursor)` | Cursor | Test writer |
+| 04 | `04 Implementer (Cursor)` | Cursor | Implementer |
+| 05 | `05 Test writer (Antigravity)` | Antigravity | Test writer |
 | 06 | `06 Reviewer-5a (Cursor)` | Cursor | Reviewer 5a |
 | 07 | `07 Reviewer-5b (Claude)` | Claude | Reviewer 5b (khi cần; có thể chưa mở sẵn) |
 
@@ -518,11 +533,10 @@ Mỗi câu hỏi / yêu cầu của user:
 |---------------------|----------|------------------------|
 | Đọc docs/`specs/`/repo → tổng kết đã làm gì, acceptance, tìm thành phẩm/artifact ở đâu | **02 Explorer (Antigravity)** | ❌ tự grep/đọc thay |
 | Viết/sửa `specs/*`, `implementation-plan`, Non-goals, budget, chốt MVP **sau Approve design** | **03 Planner (Claude)** | ❌ viết plan/spec thay (Approve ≠ Coordinator được code docs) |
-| Hotfix / bug / ops “sửa nhanh” (kể cả 1 file FE/compose/env wire) | **04 Implementer** rồi **05 Reviewer** (§6c; Fix-only nếu Blocked) | ❌ Coord tự patch “cho nhanh” |
-| Implement / sửa production code theo **một** task `[ ]` | **04 Implementer (Antigravity)** | ❌ code thay |
-| Viết/sửa tests từ acceptance | **05 Test writer (Cursor)** | ❌ viết test thay |
-| So diff vs product-spec, thiếu edge case; sanity docs/plan trước code nếu `next_hint` yêu cầu | **06 Reviewer-5a (Cursor)** | ❌ review thay |
-| Pre-gather factual (diff/log/checklist) trước review lớn | **Antigravity** (`_PRE_GATHER.md`) rồi 5a | ❌ AG không verdict |
+| Hotfix / bug / ops “sửa nhanh” (kể cả 1 file FE/compose/env wire) | **04 Implementer (Cursor)** → **05 Test writer (Antigravity)** → **06 Reviewer** (§6c; Fix-only nếu Blocked) | ❌ Coord tự patch “cho nhanh” |
+| Implement / sửa production code theo **một** task `[ ]` | **04 Implementer (Cursor)** | ❌ code thay |
+| Viết/sửa/chạy tests, gói bằng chứng | **05 Test writer (Antigravity)** | ❌ viết test thay; ❌ chuyển sang Cursor khi AG hết quota |
+| Đọc gói bằng chứng vs product-spec | **06 Reviewer-5a (Cursor)** | ❌ review thay |
 | Review logic nhạy cảm / filtered diff | **07 Reviewer-5b (Claude)** | ❌ review thay |
 | Grill wave mới với user (`grill-me`) | **03 Planner (Claude)** ưu tiên | Coord chỉ grill **fallback** |
 | Approve sau grill; setup pane; `coord-watch`; logout Claude; tóm tắt + dispatch | **Coordinator** (được phép) | — |
@@ -536,7 +550,7 @@ User: *“Approve”* sau grill
 → Coordinator **dispatch Planner** materialize `implementation-plan` / product-spec — **không** tự ghi plan.
 
 User: *“hotfix / bật lại Langfuse / bỏ cột UI / sửa compose”*  
-→ Coordinator **dispatch Implementer** (1 task rõ touches) → bật `coord-watch` → khi xong **dispatch Reviewer-5a** → chỉ khi `Approved` mới báo user xong (Fix-only nếu Blocked). **Không** tự `StrReplace`/`Write` code trong pane Coord.
+→ Coordinator **dispatch Implementer (Cursor)** (1 task rõ touches) → **Test writer (Antigravity)** gom proof → bật `coord-watch` → **Reviewer-5a** → chỉ khi `Approved` mới báo user xong (Fix-only nếu Blocked). **Không** tự `StrReplace`/`Write` code trong pane Coord.
 
 **Dispatch skeleton (Explorer) — luôn nhúng REPORT_BACK:**
 
@@ -576,7 +590,7 @@ Template đầy đủ: `$PLAYBOOK/roles/_REPORT_BACK.md` (copy từ `orca_setup/
 3. Kết thúc turn để chờ wake inject; khi wake / `orca-coord-drain` → **ưu tiên** đọc report trước khi làm gì khác.
 4. Xóa/đánh dấu xong dòng Đang chạy; điền Hoàn thành gần nhất; `task-update --status completed` khi worker_done succeeded.
 5. Đưa hướng đi tiếp (một câu rõ: role nào / việc gì) và **dispatch ngay** nếu còn việc trong nhiệm vụ user (§15f).
-6. **Cổng SDD (§6c):** sau Implement/Test → (phase lớn: **AG pre-gather** trước) → **Reviewer-5a** (không phải task kế). Sau `Blocked` → Fix-only cùng task. Sau `Approved` → mới được unchecked task tiếp theo.
+6. **Cổng SDD (§6c):** sau Implement/Test → **Reviewer-5a** đọc gói bằng chứng (không phải lát kế). Sau `Blocked` → Fix-only cùng lát. Sau `Approved` → user làm dòng `demo` (hoặc Explicit bỏ qua bấm) rồi mới lát kế, đúng `depends`.
 7. Claude xong (Planner/5b): `orca-claude-after-task --run <runId>` trước khi launch Claude lần sau.
 
 **`orca-roles-run`:** mỗi role spec phải kết thúc bằng khối REPORT_BACK (script materialize từ §12 phải `cat` `_REPORT_BACK.md` vào cuối spec).
@@ -642,12 +656,12 @@ Planner (hoặc Coordinator khi user Explicit *áp §15g*) gắn metadata trên 
 
 ### Luật cứng chất lượng
 
-1. **Mỗi lane** vẫn: Implement (đúng 1 phase) → Reviewer-5a → Fix-only nếu Blocked → `Approved`. Cấm “gộp review” nhiều lane một lần.
+1. **Mỗi lane** vẫn: Implement (Cursor, đúng 1 phase) → Test writer (Antigravity, gói bằng chứng) → Reviewer-5a → Fix-only nếu Blocked → `Approved`. Cấm “gộp review” nhiều lane một lần.
 2. **Không** song song Fix-only với task khác nếu `touches` giao.
 3. **Shared specs** (`implementation-plan` tick, `change-log`, `gap-analysis`, `session-handoff`): worker **không** tranh chấp — ghi note trong report; **Coordinator** (hoặc Implementer lane xong sau cùng, tuần tự) merge tick/`[x]` + gap sau từng `Approved`. Prefer: mỗi Implementer chỉ tick phase của mình bằng patch hẹp một hunk; nếu conflict → lane sau rebase/retry.
 4. **Test writer** vẫn ∥ Implementer **trong cùng lane/task** (như §6); không bắt Test writer chạy cross-lane.
 5. **Reviewer:** ưu tiên 1 Reviewer xử lý tuần tự theo lane xong trước; được nhân `06a`/`06b` chỉ khi hai diff thật sự tách và user/plan cho phép.
-6. **Pane:** `04a` / `04b` (Antigravity) — launch thêm nếu chưa có; title đúng §15d/§0.18. Report file vẫn `specs/agent-reports/*-04-implementer.md` (timestamp khác nhau).
+6. **Pane:** `04a` / `04b` (Cursor) — launch thêm nếu chưa có; title đúng §15d/§0.18. Report file vẫn `specs/agent-reports/*-04-implementer.md` (timestamp khác nhau). Test vẫn một pane `05` Antigravity, lần lượt theo lane.
 7. Mặc định **1 Implementer**; fan-out chỉ khi ≥2 task `parallel_ok` + `depends` done + `touches` disjoint.
 
 ### Việc Coordinator làm khi fan-out
@@ -664,17 +678,16 @@ Khi viết/chỉnh wave: luôn điền `parallel_ok` / `touches` / `depends` cho
 
 ### Overflow pane (quota / retry) — ephemerals
 
-Khi phải **spawn pane tạm** (vd. `turn_start_unobserved`, Antigravity quota, Cursor fallback) ngoài bộ title chuẩn §15d:
+Khi phải **spawn pane tạm** ngoài bộ title chuẩn §15d:
 
-1. Đặt title rõ: `04a′ overflow (retry)` / `04b′ overflow (cursor-fallback)` — **không** đặt trùng `04a Implementer…` nếu canonical còn sống.
-2. Khi task **settle / abandon / hết quota**: ghi `specs/agent-reports/*-overflow-handoff.md` (temp handle → canonical role, artifacts, Approved/Blocked).
-3. `orca terminal send` tóm tắt vào **canonical** 04a/04b/04c (hoặc role gốc).
-4. **`orca terminal close`** overflow ngay — không giữ duplicate Implementer.
-5. Sau re-auth Antigravity:
-   - User **đăng nhập lại trong đúng pane** canonical bị quota (logout/`agy` restart trên tab đó — account mới trên máy khác pane không đủ).
-   - Coord **probe** ngắn (`worker-start` READY hoặc `agy` một dòng). Còn `Individual quota` → không giao việc; báo user pane chưa re-login.
-   - Probe OK → **ngay lập tức** gán việc mở tiếp theo (Fix-only / phase P1 còn trống / peer lane) — **cấm để canonical đứng im** sau khi account đã sống.
-   - Overflow Cursor/AG cũ: handoff → close (§ trên); việc chuyển về canonical vừa hồi.
+1. Việc **viết** khi Cursor hết token: title `04a′ overflow (agy-fallback)`. Không đặt trùng `04a Implementer (Cursor)` nếu canonical còn sống. Xong thì handoff về 04 và **close** overflow.
+2. Việc **test** khi Antigravity hết quota: **không** spawn Cursor. Title pane 05 giữ nguyên. User đăng nhập lại trong pane `05 Test writer (Antigravity)`.
+3. Khi task settle: ghi `specs/agent-reports/*-overflow-handoff.md` (temp handle → canonical role, artifacts).
+4. `orca terminal send` tóm tắt vào canonical rồi `orca terminal close` overflow.
+5. Sau re-auth Antigravity trên pane 05 (và pane 02 nếu Explorer cũng hết quota):
+   - Login phải nằm trong đúng tab bị quota.
+   - Coord probe ngắn. Còn `Individual quota` → không giao việc test.
+   - Probe OK → giao ngay việc test đang mở. Cấm để pane 05 đứng im sau khi account đã sống.
 
 Canonical set mặc định: `01`…`06b` (+ `04c` khi §15g P1 cần 3 lane). Mọi pane ngoài set sau handoff = đóng.
 
@@ -687,13 +700,12 @@ Skill **không** tự lan giữa Cursor / Claude / Antigravity. Phải (1) cài 
 | **01 Coord** | Cursor | `using-superpowers` (meta: check skill trước mọi action), `orchestration`, `grill-me` (fallback nếu Planner không grill), `dispatching-parallel-agents`, `finishing-a-development-branch`, `verification-before-completion` | `brainstorming` khi design xanh | `ponytail` viết app; TDD implement |
 | **02 Explorer** | Antigravity | (đọc repo) | `ponytail` khi tóm tắt | grill / writing-plans |
 | **03 Planner** | **Claude** | **`grill-me`** (interview user trước plan wave mới trừ brief ghi `grill_skipped: Approved`), `writing-plans` / plan_self_review §6d | `brainstorming` nếu scope lớn chưa chốt | implement / review adversarial dài |
-| **04 Implementer** | Antigravity | **`ponytail` (full)** mỗi task; `verification-before-completion` | `test-driven-development`, `systematic-debugging` (Fix-only) | grill user; viết wave plan |
-| **05 Test** | Cursor | `test-driven-development`, `verification-before-completion` | `using-superpowers` | grill design |
-| **06 Reviewer-5a** | Cursor | adversarial checklist; `verification-before-completion` | AG `_PRE_GATHER` trước phase lớn; AG overflow: `ponytail-review` | implement |
-| **05′ Pre-gather** | Antigravity | factual only (`_PRE_GATHER.md`) | không verdict | phán Approved/Blocked |
-| **07 Reviewer-5b** | Claude | logic/diff nhạy cảm | `grill-me` không — đã qua plan | implement |
+| **04 Implementer** | Cursor | **`ponytail` (full)** mỗi task; `verification-before-completion` | `systematic-debugging` (Fix-only) | grill user; ôm suite test; viết wave plan |
+| **05 Test** | Antigravity | Chạy test + gói bằng chứng (`_PRE_GATHER.md`); `verification-before-completion` | test hồi quy cho bug vừa sửa | `Approved`\|`Blocked`; implement feature |
+| **06 Reviewer-5a** | Cursor | Đọc proof vs spec; `verification-before-completion` | — | implement; tự chạy lại cả suite khi gói đã đủ |
+| **07 Reviewer-5b** | Claude | logic nhạy cảm (model khác người viết) | — | implement |
 
-**`using-superpowers`:** meta-skill Cursor (“trước mọi việc, invoke skill liên quan”). Gắn **01 Coord** (bắt buộc) + mọi **Cursor** pane (05/06a) khi mở turn. Claude/Antigravity: không có slash Cursor — thay bằng dòng role “trước khi làm, load skill list của runtime (Claude `~/.claude/skills`, AG `~/.gemini/antigravity/skills`) và chạy skill khớp”.
+**`using-superpowers`:** meta-skill Cursor. Gắn **01 Coord** và pane Cursor **04 / 06**. Claude/Antigravity: load skill của runtime đó (Claude `~/.claude/skills`, AG `~/.gemini/antigravity/skills`).
 
 **`grill-me` trên Claude (03):** user ưu tiên Claude thông minh hơn Cursor cho interview. Wave mới: Planner **hỏi từng câu** (design tree) → user trả lời (qua pane / `ask`) → rồi mới viết 4 specs. Coord brief có `grill_skipped: <lý do Explicit>` thì bỏ grill, chỉ `plan_self_review`.
 

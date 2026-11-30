@@ -1,0 +1,198 @@
+#!/usr/bin/env bash
+# agent-fallback — resolve claude → cursor → antigravity by quota / marks
+# Usage: agent-fallback resolve|check|status|mark-exhausted|clear-exhausted [agent]
+set -euo pipefail
+_SELF="${BASH_SOURCE[0]:-$0}"
+_SELF="$(readlink -f "$_SELF" 2>/dev/null || realpath "$_SELF" 2>/dev/null || echo "$_SELF")"
+PLAYBOOK_ROOT="$(cd "$(dirname "$_SELF")/.." && pwd)"
+# shellcheck source=lib-orca.sh
+source "$(dirname "$_SELF")/lib-orca.sh"
+ORCA="$(resolve_orca)"
+LOG_DIR="${PLAYBOOK_ROOT}/logs"
+MARK_FILE="${LOG_DIR}/exhausted-agents.txt"
+THRESHOLD="${AGENT_FALLBACK_THRESHOLD:-95}"
+CHAIN=(claude cursor antigravity)
+mkdir -p "$LOG_DIR"
+touch "$MARK_FILE"
+
+usage() {
+  echo "Usage: agent-fallback resolve|check|status|mark-exhausted|clear-exhausted [agent]" >&2
+  exit 2
+}
+
+is_marked() {
+  grep -qxF "$1" "$MARK_FILE" 2>/dev/null
+}
+
+mark() {
+  is_marked "$1" || echo "$1" >>"$MARK_FILE"
+}
+
+clear_marks() {
+  if [[ $# -eq 0 || -z "${1:-}" ]]; then
+    : >"$MARK_FILE"
+  else
+    grep -vxF "$1" "$MARK_FILE" >"${MARK_FILE}.tmp" 2>/dev/null || true
+    mv "${MARK_FILE}.tmp" "$MARK_FILE"
+  fi
+}
+
+# Read usedPercent for provider from account list JSON file (no stdin pipe into python heredoc).
+used_percent_for() {
+  local agent="$1" tmp
+  tmp="$(mktemp)"
+  if ! "$ORCA" account list --json >"$tmp" 2>/dev/null; then
+    rm -f "$tmp"
+    echo ""
+    return
+  fi
+  python3 - "$tmp" "$agent" <<'PY' 2>/dev/null || true
+import json, sys
+path, agent = sys.argv[1], sys.argv[2]
+try:
+    d = json.load(open(path, encoding="utf-8"))
+except Exception:
+    sys.exit(0)
+# Walk common shapes: result.accounts[] or result[]
+accounts = []
+r = d.get("result", d)
+if isinstance(r, dict):
+    accounts = r.get("accounts") or r.get("items") or []
+    rate = r.get("rateLimits") or {}
+elif isinstance(r, list):
+    accounts = r
+    rate = {}
+else:
+    rate = {}
+
+def pct_from(obj):
+    if not isinstance(obj, dict):
+        return None
+    for k in ("usedPercent", "used_percent", "percentUsed"):
+        if k in obj and obj[k] is not None:
+            try:
+                return float(obj[k])
+            except Exception:
+                pass
+    return None
+
+best = None
+# rateLimits.<provider>
+if isinstance(rate, dict):
+    for key, val in rate.items():
+        if agent.lower() in str(key).lower():
+            p = pct_from(val) if not isinstance(val, (int, float)) else float(val)
+            if p is not None:
+                best = p if best is None else max(best, p)
+    # nested session/weekly
+    block = rate.get(agent) or rate.get(agent.capitalize())
+    if isinstance(block, dict):
+        for sub in block.values():
+            p = pct_from(sub) if isinstance(sub, dict) else None
+            if p is not None:
+                best = p if best is None else max(best, p)
+
+for a in accounts:
+    if not isinstance(a, dict):
+        continue
+    ag = str(a.get("agent") or a.get("provider") or a.get("type") or "").lower()
+    if agent.lower() not in ag and ag not in agent.lower():
+        continue
+    for key in ("rateLimits", "rate_limits", "limits", "usage"):
+        lim = a.get(key)
+        if isinstance(lim, dict):
+            for sub in lim.values():
+                p = pct_from(sub) if isinstance(sub, dict) else (float(sub) if isinstance(sub, (int, float)) else None)
+                if p is not None:
+                    best = p if best is None else max(best, p)
+        else:
+            p = pct_from(a)
+            if p is not None:
+                best = p if best is None else max(best, p)
+if best is not None:
+    print(int(best) if best == int(best) else best)
+PY
+  rm -f "$tmp"
+}
+
+quota_exhausted() {
+  local agent="$1" pct err
+  pct="$(used_percent_for "$agent")"
+  if [[ -n "$pct" ]]; then
+    python3 -c "import sys; sys.exit(0 if float(sys.argv[1]) >= float(sys.argv[2]) else 1)" "$pct" "$THRESHOLD" 2>/dev/null && return 0
+  fi
+  # Soft signal from recent status text
+  err="$("$ORCA" account list 2>&1 || true)"
+  if echo "$err" | grep -qiE 'rate limit|quota|exhaust|429'; then
+    if echo "$err" | grep -qi "$agent"; then
+      return 0
+    fi
+  fi
+  return 1
+}
+
+is_exhausted() {
+  local agent="$1"
+  is_marked "$agent" && return 0
+  quota_exhausted "$agent" && return 0
+  return 1
+}
+
+resolve() {
+  local preferred="${1:-claude}" start=0 a
+  for i in "${!CHAIN[@]}"; do
+    if [[ "${CHAIN[$i]}" == "$preferred" ]]; then
+      start=$i
+      break
+    fi
+  done
+  for ((i = start; i < ${#CHAIN[@]}; i++)); do
+    a="${CHAIN[$i]}"
+    if ! is_exhausted "$a"; then
+      echo "$a"
+      return 0
+    fi
+  done
+  # Last resort: last in chain even if exhausted
+  echo "${CHAIN[-1]}"
+}
+
+cmd="${1:-}"
+shift || true
+case "$cmd" in
+  resolve)
+    resolve "${1:-claude}"
+    ;;
+  check)
+    a="${1:-claude}"
+    if is_exhausted "$a"; then
+      echo "exhausted=$a"
+      exit 1
+    fi
+    echo "ok=$a"
+    ;;
+  status)
+    echo "threshold=$THRESHOLD"
+    echo "mark_file=$MARK_FILE"
+    echo "marks=$(tr '\n' ',' <"$MARK_FILE" | sed 's/,$//')"
+    for a in "${CHAIN[@]}"; do
+      pct="$(used_percent_for "$a")"
+      ex=no
+      is_exhausted "$a" && ex=yes
+      echo "agent=$a usedPercent=${pct:-n/a} exhausted=$ex"
+    done
+    echo "resolve_claude=$(resolve claude)"
+    ;;
+  mark-exhausted)
+    [[ -n "${1:-}" ]] || usage
+    mark "$1"
+    echo "marked $1"
+    ;;
+  clear-exhausted)
+    clear_marks "${1:-}"
+    echo "cleared ${1:-all}"
+    ;;
+  *)
+    usage
+    ;;
+esac
