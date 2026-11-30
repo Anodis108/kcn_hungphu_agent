@@ -143,6 +143,8 @@ cp .env.example .env
 
 Cần thêm `CHATBOT_DB_*`, `CHATBOT_ANALYTICS_DBS` trong `.env` (xem `.env.example`); không cần dependency mới. Cùng X-API-Key middleware với `/api/*`.
 
+Giao diện web có nút "⚖️ So sánh 2 cách" trên thanh tiêu đề; khi bật, mỗi câu hỏi sẽ hiển thị hai khung trả lời song song cạnh nhau (Agent LangGraph | Chatbot text-to-SQL) kèm đo lường thời gian tới token đầu tiên và tổng thời gian phản hồi (frontend/compare.js).
+
 ---
 
 ## 💻 3. Local Development (Chạy trực tiếp trên máy không dùng Docker)

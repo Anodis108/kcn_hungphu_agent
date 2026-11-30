@@ -4,6 +4,14 @@
 
 # Change Log — agent dong
 
+## 2026-11-30 — Frontend: chế độ so sánh 2 khung trả lời (Agent vs Chatbot)
+
+- New frontend/compare.js; button on topbar; state in localStorage compare_mode.
+- app.js only gets insertion points (host param, createRow, askChatbot).
+- Chatbot is stateless: history kept per session in browser, max 10 messages, lost on reload. No backend change.
+- Manual test: start backend, open frontend, enable "So sánh 2 cách", ask "Hôm nay có bao nhiêu lượt xe vào?".
+- Test: `tests/frontend/test_compare.test.mjs` (node:test, 28 tests) — Reviewer-5a Approved (suggestions: header markDone ignores error detail, send-fast history race, AC6 manual only).
+
 ## 2026-11-26 — Planner: quy ước Tracer Bullet cho tính năng mới
 
 - `implementation-plan.md`: thêm § Quy ước Tracer Bullet (lát dọc e2e, nhãn `AFK`, ngoại lệ refactor/test/ops) + ví dụ thumbs-down; `product-spec.md` AC-16. Không đổi task `[x]` cũ.
