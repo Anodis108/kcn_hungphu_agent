@@ -46,6 +46,8 @@ orca_setup/logs/
 
 # Ephemeral Coord briefs (giữ report *.md)
 specs/agent-reports/_briefs/
+specs/agent-reports/
 
 # Nested handbook demo (~200MB) — không thuộc product tree
 resource/knowledge_handbook/llm-engineer-demo/
+

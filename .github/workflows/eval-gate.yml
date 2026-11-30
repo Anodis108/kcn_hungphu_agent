@@ -28,6 +28,9 @@ jobs:
   eval-gate:
     if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -59,6 +62,42 @@ jobs:
           else
             echo "No eval output generated." >> "$GITHUB_STEP_SUMMARY"
           fi
+
+      - name: Comment report to PR
+        if: always() && github.event_name == 'pull_request'
+        continue-on-error: true
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            let content = '';
+            if (fs.existsSync('resource/eval/results/golden-30-offline.md')) {
+              content = fs.readFileSync('resource/eval/results/golden-30-offline.md', 'utf8');
+            } else if (fs.existsSync('eval-output.log')) {
+              const raw = fs.readFileSync('eval-output.log', 'utf8');
+              const trimmed = raw.length > 60000 ? raw.slice(-60000) : raw;
+              content = '```\n' + trimmed + '\n```';
+            } else {
+              return;
+            }
+
+            if (content.length > 60000) {
+              content = content.slice(0, 60000) + '\n\n...(output truncated)';
+            }
+
+            const marker = '<!-- eval-gate-report -->';
+            const { owner, repo } = context.repo;
+            const issue_number = context.issue.number;
+
+            const comments = await github.rest.issues.listComments({ owner, repo, issue_number, per_page: 100 });
+            const existing = comments.data.find(c => c.body && c.body.includes(marker));
+
+            const payload = `${marker}\n${content}`;
+            if (existing) {
+              await github.rest.issues.updateComment({ owner, repo, comment_id: existing.id, body: payload });
+            } else {
+              await github.rest.issues.createComment({ owner, repo, issue_number, body: payload });
+            }
 
       - name: Upload eval results artifact
         if: always()

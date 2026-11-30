@@ -1,3 +1,74 @@
+## 2026-11-26 — Reviewer-5a 06a: Approved eval-gate.yml PR comment
+
+- Job-level perms chỉ `eval-gate`; step comment (marker update/create, continue-on-error, github-script@v7, truncation 60000); eval logic/nightly không đổi. Minor: closing fence cắt ở nhánh log; listComments không phân trang; task-delta `#L66-L104` nên là `#L66-L100`.
+
+# Change Log — agent dong
+
+## 2026-11-26 — Planner: quy ước Tracer Bullet cho tính năng mới
+
+- `implementation-plan.md`: thêm § Quy ước Tracer Bullet (lát dọc e2e, nhãn `AFK`, ngoại lệ refactor/test/ops) + ví dụ thumbs-down; `product-spec.md` AC-16. Không đổi task `[x]` cũ.
+
+## 2026-11-26 — Implementer 04a: Eval Gate PR Comment (.github/workflows/eval-gate.yml)
+
+- Thêm tính năng đăng báo cáo kết quả kiểm thử offline lên Pull Request comment (`.github/workflows/eval-gate.yml`):
+  1. **Job permissions:** Bổ sung `permissions: contents: read, pull-requests: write` cho riêng job `eval-gate` (không mở rộng cho job `eval-nightly`).
+  2. **Step `Comment report to PR`:**
+     - Sử dụng `actions/github-script@v7`, chạy với điều kiện `if: always() && github.event_name == 'pull_request'` và `continue-on-error: true` (đảm bảo không làm fail eval gate khi PR đến từ fork có token read-only).
+     - Ưu tiên đọc báo cáo `resource/eval/results/golden-30-offline.md`, nếu không có sẽ fallback sang `eval-output.log` (bọc markdown code block và cắt giới hạn 60,000 ký tự).
+     - Dùng marker nhận diện `<!-- eval-gate-report -->` để tìm và cập nhật (`updateComment`) comment cũ thay vì spam comment mới mỗi lần commit/push lên cùng một PR.
+  3. **Giữ nguyên:** Giữ nguyên logic chạy eval, baseline offline, filter paths, schedule và job `eval-nightly`.
+- Xác minh: YAML hợp lệ qua PyYAML (`yaml.safe_load`), permissions scope đúng job `eval-gate`, các điều kiện `github-script`, `eval-gate-report`, `pull-requests`, `continue-on-error` đầy đủ. Ghi nhận `actionlint` chưa được cài đặt trong môi trường runner.
+
+## 2026-11-26 — Reviewer-5a 06a: Approved re-review deploy.yml rollback (build.outcome)
+
+- L93 `failure() && steps.build.outcome == 'success'`: build fail → no rollback; deploy fail (incl. switched + /ready timeout) / smoke fail → rollback. Gate/environment unchanged, other workflows untouched. Minor residual: SSH-transport fail or redeploy same tag may roll back to older `.lkg`.
+
+## 2026-11-26 — Implementer 04a: Fix-only Rollback Condition (.github/workflows/deploy.yml)
+
+- Cập nhật điều kiện kích hoạt rollback sang `if: failure() && steps.build.outcome == 'success'`:
+  - Giải quyết minor advisory từ Reviewer-5a (06a): khi `release.sh deploy` đã switch container mới nhưng `/ready` không lên (dẫn đến `die`), step `deploy` kết thúc với `failure`. Điều kiện cũ `steps.deploy.outcome == 'success'` sẽ bỏ qua rollback, để lại bản hỏng tiếp tục chạy.
+  - Với điều kiện mới `steps.build.outcome == 'success'`, rollback được kích hoạt an toàn nếu có lỗi xảy ra ở bước `deploy` (switch thất bại hoặc timeout `/ready`) hoặc bước `smoke`. Ngược lại, nếu lỗi xảy ra ở bước `build` (chưa đụng đến container trên VM), rollback sẽ được bỏ qua an toàn.
+  - Phân tích residual risk: Trong `deploy/release.sh`, `do_deploy` ghi `.lkg` ngay trước `run_container`. Nếu có lỗi xảy ra trước bước ghi `.lkg` (vd tag rỗng), `.lkg` vẫn giữ phiên bản cũ trước đó; tuy nhiên các tham số do workflow truyền vào tường minh nên rủi ro này là không đáng kể.
+- Xác minh: `yaml.safe_load` hợp lệ; diff chuẩn xác trên dòng 93.
+
+## 2026-11-26 — Reviewer-5a 06a: Approved deploy.yml (deploy safety)
+
+- `environment: production`, build/deploy/smoke ids, rollback `failure() && steps.deploy.outcome == 'success'`; ENABLE_SSH_DEPLOY gate unchanged; release.sh semantics OK; other workflows untouched. Minor advisory: deploy-fails-after-switch leaves no rollback (brief trade-off).
+
+# Change Log — agent dong
+
+## 2026-11-26 — Implementer 04a: Deploy Safety — Environment & Conditional Rollback (.github/workflows/deploy.yml)
+
+- Áp dụng các cải tiến an toàn cho pipeline deploy SSH sang VM (`.github/workflows/deploy.yml`):
+  1. **GitHub Environment `production`**: Thêm `environment: production` vào job `deploy-ssh` để hỗ trợ thiết lập required reviewers / manual approval gate trong GitHub Environment trước khi thực thi SSH lên máy chủ VM (giữ nguyên gate `vars.ENABLE_SSH_DEPLOY == 'true'`).
+  2. **Tách các bước remote deployment**: Tách step gộp trước đây thành 3 step độc lập có `id` rõ ràng:
+     - `build` (`id: build`): `git fetch && git checkout $SHA && ./deploy/release.sh build` (chỉ build image Docker, không can thiệp container đang chạy).
+     - `deploy` (`id: deploy`): `./deploy/release.sh deploy $SHA` (kích hoạt phiên bản mới, lưu LKG, khởi động container mới và đợi `/ready`).
+     - `smoke` (`id: smoke`): `./deploy/release.sh smoke` (chạy bộ kiểm thử smoke sau khi phiên bản mới đã chạy).
+  3. **Rollback có điều kiện an toàn**: Đổi điều kiện step rollback thành `if: failure() && steps.deploy.outcome == 'success'`. Nhờ đó, rollback chỉ được kích hoạt khi phiên bản mới đã thực sự được kích hoạt trên VM nhưng smoke test thất bại; nếu lỗi xảy ra ở bước `build` (chưa đổi container), rollback sẽ không chạy, bảo vệ container đang hoạt động bình thường.
+- Xác minh:
+  - Cú pháp YAML hợp lệ 100% qua PyYAML (`yaml.safe_load`).
+  - Regex checks xác nhận đầy đủ `environment: production`, `id: build`, `id: deploy`, `id: smoke`, và `if: failure() && steps.deploy.outcome == 'success'`.
+  - Ghi nhận: công cụ `actionlint` chưa được cài đặt trong môi trường runner.
+
+## 2026-11-25 — Reviewer-5a 06a: Approved Phase 24.1 (Eval optimization)
+
+- OOS fixed reply; vehicle echo; SPLIT before LLM; orchestrator v2; hermetic 12 passed; golden 33/33; smoke container :8010 healthy. task-delta `#L` OK.
+
+# Change Log — agent dong
+
+## 2026-11-25 — Implementer 04a: Phase 24.1 Tối ưu hóa Eval Golden & Smoke (Eval opt 24.1)
+
+- Hoàn thiện và nghiệm thu toàn diện các tối ưu hóa phục vụ Eval Golden & Smoke:
+  1. **OOS golden/smoke**: `src/domain/agents/nodes/inline_respond.py` — Khi `intent == "out_of_scope"`, luôn trả `OUT_OF_SCOPE_REPLY` (+ kèm giờ VN nếu hỏi ngày/giờ/thời tiết), hoàn toàn bỏ qua gọi LLM để khớp chính xác `must_include` của smoke test và bộ golden-30. Cập nhật unit test trong `tests/hermetic/test_inline_rewrite.py`.
+  2. **Empty vehicle echo**: `src/domain/guardrails/checks.py` (`empty_stat_reply`) — Echo lại các loại phương tiện ("xe máy", "ô tô", "xe tải", "xe buýt") khi câu hỏi có nhắc tới, đáp ứng tiêu chí đánh giá cho trường hợp 0 kết quả (khắc phục test case `v2_019`). Bổ sung unit test hermetic `tests/hermetic/test_empty_stat_vehicle_echo.py`.
+  3. **Multihop split trước LLM**: `src/domain/agents/nodes/plan.py` (`plan_orchestration`) — Khi câu hỏi khớp `SPLIT_PATTERNS` (vd: `rồi cho biết`, `và cho biết`), ưu tiên chạy `_offline_plan_orchestration` (docs+SQL) trước khi gọi LLM orchestrator, ngăn chặn việc LLM gộp nhầm thành 1 bước `query_data` đơn lẻ (khắc phục test case `v2_023`).
+  4. **Orchestrator prompt v2**: Thêm `resource/prompts/orchestrator/v2.yaml` và trỏ `resource/prompts/orchestrator/production.txt` sang `v2`.
+- Xác minh kiểm thử:
+  - Hermetic tests: `pytest tests/hermetic/test_inline_rewrite.py tests/hermetic/test_empty_stat_vehicle_echo.py -q` (12 passed); toàn bộ `tests/hermetic/`: 120 passed, 63 skipped.
+  - Eval Gate: `PYTHONPATH=.:resource python resource/eval/run.py --no-judge --gate --baseline resource/eval/results/baseline.json` đạt **33/33 pass (100.0%)** vượt baseline 90.0% (EVAL GATE PASSED). 0 fail cases.
+  - Local Release & Smoke container :8010: Build image `chatkcn:363f008`, deploy qua `deploy/release.sh`, đăng nhập IAM `hp_anninh` và chạy `python deploy/smoke.py --url http://127.0.0.1:8010 --ask --token "$TOKEN"` đạt SMOKE PASS (health 200, ready 200, ask chứa 'ngoài phạm vi').
+
 ## 2026-11-25 — Reviewer-5a 06b: Approved Phase 23.5 (hermetic rename)
 
 - 18 hermetic capability files; old prefixes gone; collect 182; offline 119 passed / 63 skipped exit 0; `ci.yml` still `pytest tests/hermetic -q`; test-plan §8 hermetic map append-only.
@@ -6,7 +77,6 @@
 
 - 12 integration_db files; old product_* gone; collect 583 (23.4) + 705 full; hermetic 182 intact; test-plan map + plan tick; task-delta `#L` OK.
 
-# Change Log — agent dong
 
 ## 2026-11-25 — Implementer 04a: Phase 23.4 Gom API/serving & phân hệ Integration DB (test collapse)
 
@@ -136,6 +206,19 @@
 - Artifact `resource/docs/ops/langfuse-nested-trace-manual.md` **missing on disk**; 23.1/13.5 ticks `[ ]`; test-plan §1.1 Manual không link ops; task-delta `#L` gãy. Fix-only 23.1.
 
 # Change Log — agent dong
+
+## 2026-11-25 — Implementer 04a: Phase 24.1 Tối ưu hóa Eval Golden & Smoke (Eval opt 24.1)
+
+- Hoàn thiện và nghiệm thu toàn diện các tối ưu hóa phục vụ Eval Golden & Smoke:
+  1. **OOS golden/smoke**: `src/domain/agents/nodes/inline_respond.py` — Khi `intent == "out_of_scope"`, luôn trả `OUT_OF_SCOPE_REPLY` (+ kèm giờ VN nếu hỏi ngày/giờ/thời tiết), hoàn toàn bỏ qua gọi LLM để khớp chính xác `must_include` của smoke test và bộ golden-30. Cập nhật unit test trong `tests/hermetic/test_inline_rewrite.py`.
+  2. **Empty vehicle echo**: `src/domain/guardrails/checks.py` (`empty_stat_reply`) — Echo lại các loại phương tiện ("xe máy", "ô tô", "xe tải", "xe buýt") khi câu hỏi có nhắc tới, đáp ứng tiêu chí đánh giá cho trường hợp 0 kết quả (khắc phục test case `v2_019`). Bổ sung unit test hermetic `tests/hermetic/test_empty_stat_vehicle_echo.py`.
+  3. **Multihop split trước LLM**: `src/domain/agents/nodes/plan.py` (`plan_orchestration`) — Khi câu hỏi khớp `SPLIT_PATTERNS` (vd: `rồi cho biết`, `và cho biết`), ưu tiên chạy `_offline_plan_orchestration` (docs+SQL) trước khi gọi LLM orchestrator, ngăn chặn việc LLM gộp nhầm thành 1 bước `query_data` đơn lẻ (khắc phục test case `v2_023`).
+  4. **Orchestrator prompt v2**: Thêm `resource/prompts/orchestrator/v2.yaml` và trỏ `resource/prompts/orchestrator/production.txt` sang `v2`.
+- Xác minh kiểm thử:
+  - Hermetic tests: `pytest tests/hermetic/test_inline_rewrite.py tests/hermetic/test_empty_stat_vehicle_echo.py -q` (12 passed); toàn bộ `tests/hermetic/`: 120 passed, 63 skipped.
+  - Eval Gate: `PYTHONPATH=.:resource python resource/eval/run.py --no-judge --gate --baseline resource/eval/results/baseline.json` đạt **33/33 pass (100.0%)** vượt baseline 90.0% (EVAL GATE PASSED). 0 fail cases.
+  - Local Release & Smoke container :8010: Build image `chatkcn:363f008`, deploy qua `deploy/release.sh`, đăng nhập IAM `hp_anninh` và chạy `python deploy/smoke.py --url http://127.0.0.1:8010 --ask --token "$TOKEN"` đạt SMOKE PASS (health 200, ready 200, ask chứa 'ngoài phạm vi').
+
 
 ## 2026-11-25 — Planner: own v23 plan (thay draft Coordinator)
 

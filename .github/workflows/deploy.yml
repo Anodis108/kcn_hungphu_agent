@@ -29,6 +29,7 @@ jobs:
       (github.event_name == 'workflow_dispatch' ||
        github.event.workflow_run.conclusion == 'success')
     runs-on: ubuntu-latest
+    environment: production
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -59,17 +60,37 @@ jobs:
           chmod 600 ~/.ssh/id_rsa
           ssh-keyscan -H "${{ vars.VM_HOST }}" >> ~/.ssh/known_hosts
 
+      - name: Build image on remote VM
+        id: build
+        env:
+          VM_HOST: ${{ vars.VM_HOST }}
+          VM_USER: ${{ vars.VM_USER }}
+        run: |
+          SHA=$(git rev-parse --short HEAD)
+          echo "Building commit $SHA on $VM_USER@$VM_HOST..."
+          ssh "$VM_USER@$VM_HOST" "cd /opt/chatkcn && git fetch && git checkout $SHA && ./deploy/release.sh build"
+
       - name: Deploy on remote VM via release.sh
+        id: deploy
         env:
           VM_HOST: ${{ vars.VM_HOST }}
           VM_USER: ${{ vars.VM_USER }}
         run: |
           SHA=$(git rev-parse --short HEAD)
           echo "Deploying commit $SHA to $VM_USER@$VM_HOST..."
-          ssh "$VM_USER@$VM_HOST" "cd /opt/chatkcn && git fetch && git checkout $SHA && ./deploy/release.sh build && ./deploy/release.sh deploy $SHA && ./deploy/release.sh smoke"
+          ssh "$VM_USER@$VM_HOST" "cd /opt/chatkcn && ./deploy/release.sh deploy $SHA"
+
+      - name: Smoke test on remote VM
+        id: smoke
+        env:
+          VM_HOST: ${{ vars.VM_HOST }}
+          VM_USER: ${{ vars.VM_USER }}
+        run: |
+          echo "Running smoke tests on $VM_USER@$VM_HOST..."
+          ssh "$VM_USER@$VM_HOST" "cd /opt/chatkcn && ./deploy/release.sh smoke"
 
       - name: Rollback on remote VM if deployment failed
-        if: failure()
+        if: failure() && steps.build.outcome == 'success'
         env:
           VM_HOST: ${{ vars.VM_HOST }}
           VM_USER: ${{ vars.VM_USER }}
