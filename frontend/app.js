@@ -80,6 +80,7 @@
     authSessionMeta: document.getElementById('auth-session-meta'),
     authQuickUsers: document.getElementById('auth-quick-users'),
   };
+  ChatCompare.setRenderer(parseMarkdown);
 
 
   // ==========================================================================
@@ -1392,7 +1393,7 @@
     contentDiv.appendChild(navContainer);
   }
 
-  function appendMessage(role, content, detail, chartPayload, agentTrace, uiNavigate) {
+  function appendMessage(role, content, detail, chartPayload, agentTrace, uiNavigate, host = el.messagesList) {
     el.welcomeScreen.style.display = 'none';
 
     const item = document.createElement('div');
@@ -1461,11 +1462,11 @@
     item.appendChild(avatar);
     item.appendChild(contentDiv);
 
-    el.messagesList.appendChild(item);
+    host.appendChild(item);
     scrollToBottom();
   }
 
-  function showThinkingIndicator() {
+  function showThinkingIndicator(host = el.messagesList) {
     const indicator = document.createElement('div');
     indicator.className = 'message-item assistant';
     indicator.id = 'thinking-indicator';
@@ -1484,7 +1485,7 @@
       </div>
     `;
 
-    el.messagesList.appendChild(indicator);
+    host.appendChild(indicator);
     scrollToBottom();
   }
 
@@ -1584,12 +1585,15 @@
     renderSessionList();
 
     appendMessage('user', question);
-    showThinkingIndicator();
+    const cmpRow = ChatCompare.enabled() ? ChatCompare.createRow() : null;
+    const answerHost = cmpRow ? cmpRow.agent.body : el.messagesList;
+    showThinkingIndicator(answerHost);
     
     // Subscribe to SSE
     resetStreamState();
     const currentRunId = streamRunId;
     const currentSessionId = sess.id;
+    if (cmpRow) ChatCompare.askChatbot(question, currentSessionId, cmpRow.chatbot);
 
     apiFetch('/api/agent/stream', {
       method: 'POST',
@@ -1701,6 +1705,7 @@
                 if (currentRunId !== streamRunId) return;
                 hasAnswer = true;
                 removeThinkingIndicator();
+                if (cmpRow) cmpRow.agent.markFirst();
 
                 if (!streamingItem) {
                   el.welcomeScreen.style.display = 'none';
@@ -1723,7 +1728,7 @@
 
                   streamingItem.appendChild(avatar);
                   streamingItem.appendChild(streamingContentDiv);
-                  el.messagesList.appendChild(streamingItem);
+                  answerHost.appendChild(streamingItem);
                 }
 
                 streamedText += (event.delta || '');
@@ -1745,6 +1750,7 @@
                 if (currentRunId !== streamRunId) return;
                 hasAnswer = true;
                 removeThinkingIndicator();
+                if (cmpRow) { cmpRow.agent.markFirst(); cmpRow.agent.markDone(event.status === 'error'); }
 
                 const isError = event.status === 'error' ||
                   (event.detail && event.detail.status === 'error');
@@ -1842,7 +1848,7 @@
                   streamingBubbleText = null;
                   streamedText = '';
                 } else {
-                  appendMessage('assistant', answerText, event.detail, chartPayload, agentTrace, navPayload);
+                  appendMessage('assistant', answerText, event.detail, chartPayload, agentTrace, navPayload, answerHost);
                 }
                 continue;
               }
@@ -1896,8 +1902,9 @@
           streamingBubbleText = null;
           streamedText = '';
         } else {
-          appendMessage('assistant', fallbackText);
+          appendMessage('assistant', fallbackText, undefined, undefined, undefined, undefined, answerHost);
         }
+        if (cmpRow) cmpRow.agent.markDone(true);
         scrollToBottom();
       }
     }).catch(err => {
@@ -1923,10 +1930,8 @@
         targetSession.preview = '⚠️ Lỗi kết nối';
         renderSessionList();
       }
-      appendMessage(
-        'assistant',
-        msg
-      );
+      appendMessage('assistant', msg, undefined, undefined, undefined, undefined, answerHost);
+      if (cmpRow) cmpRow.agent.markDone(true);
     }).finally(() => {
       if (currentRunId === streamRunId) {
         state.isGenerating = false;

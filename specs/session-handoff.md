@@ -1,6 +1,7 @@
 # Session handoff
 
 ## Hoàn thành gần nhất
+- **Compare mode 2 khung (frontend) — 06 Reviewer-5a Approved** — 28/28 tests (node:test); 4 suggestions. Reports: `specs/agent-reports/20261130-152841-05-test-writer.md`, `specs/agent-reports/20261130-153119-06-reviewer-5a.md`
 - **06a Reviewer-5a eval-gate.yml PR comment Approved** — perms job-level, marker update/create, continue-on-error; 4 Minor. Report: `specs/agent-reports/20261126-094258-06a-reviewer.md`
 - **04a AGY Eval Gate PR Comment (.github/workflows/eval-gate.yml) Implemented**:
   - Bổ sung `permissions: contents: read, pull-requests: write` giới hạn ở cấp job `eval-gate`.
