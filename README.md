@@ -12,6 +12,7 @@ Trợ lý tiếng Việt thông minh cho hệ thống VMS KCN Hưng Phú: truy v
 | [specs/implementation-plan.md](specs/implementation-plan.md) | Task triển khai |
 | [specs/test-plan.md](specs/test-plan.md) | pytest + smoke |
 | [specs/change-log.md](specs/change-log.md) | Nhật ký thay đổi |
+| [docs/bao-cao-tong-ket.md](docs/bao-cao-tong-ket.md) | Báo cáo tổng kết (trình sếp) |
 | [resource/knowledge_handbook/Spec Driven Development Guide - Vietnamese.md](resource/knowledge_handbook/Spec%20Driven%20Development%20Guide%20-%20Vietnamese.md) | Guide SDD |
 | [src/README.md](src/README.md) | Cấu trúc mã nguồn |
 | [AGENTS.md](AGENTS.md) | Cursor + Antigravity |
@@ -128,6 +129,19 @@ cp .env.example .env
 | | `IAM_TIMEOUT_S` | `5.0` | Timeout gọi IAM |
 | **Cổng mạng (Ports)** | `BACKEND_PORT` | `8000` | Cổng Backend API FastAPI |
 | | `FRONTEND_PORT` | `8080` (hoặc `3001`) | Cổng Web UI qua Nginx |
+
+---
+
+## ⚖️ API chatbot song song (so sánh 2 cách làm)
+
+`src/chatbot_hungphu/` là bản sao nguyên lõi `chatbot-hung-phu` (text-to-SQL + tool `run_sql`/`make_chart`, KB tĩnh trong prompt); chỉ `app/config.py` đổi để lấy model/endpoint/key từ `src.shared.settings` → **cùng model** với agent chính. Router: `src/api/routers/chatbot/routes_chatbot.py`.
+
+| API | Lõi |
+|-----|-----|
+| `POST /api/agent/stream` | LangGraph agent (`{question, session_id, user_id}`) |
+| `POST /api/chatbot/chat` (SSE AG-UI) / `POST /api/chatbot/ask` | chatbot-hung-phu (`{message, history, lang}`), stateless |
+
+Cần thêm `CHATBOT_DB_*`, `CHATBOT_ANALYTICS_DBS` trong `.env` (xem `.env.example`); không cần dependency mới. Cùng X-API-Key middleware với `/api/*`.
 
 ---
 

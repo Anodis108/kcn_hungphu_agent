@@ -1,0 +1,32 @@
+flowchart TD
+    U([User hỏi]) --> API["POST /chat — main.py"]
+    API --> AUTH{"auth.verify<br/>REQUIRE_AUTH?"}
+    AUTH -- "lỗi" --> E401([401/403])
+    AUTH -- "ok" --> HIST["history.py<br/>nạp phiên cũ + recap biểu đồ<br/>lưu tin nhắn user"]
+    HIST --> WR{"_is_write?<br/>xoá/sửa/thêm"}
+    WR -- "có" --> REFUSE([Từ chối lịch sự])
+    WR -- "không" --> PROV{"LLM_PROVIDER"}
+    PROV -- "openai" --> OA["agent.py<br/>DeepSeek / Qwen / llama.cpp"]
+    PROV -- "anthropic" --> AN["llm_anthropic.py<br/>Claude + adaptive thinking<br/>cache system prompt"]
+    SYS["prompts.py<br/>SYSTEM_PROMPT + knowledge/*.md<br/>+ _now_line + _LANG_DIRECTIVE"] -.-> OA
+    SYS -.-> AN
+    OA --> LLM
+    AN --> LLM
+    LLM{"LLM trả về"} -- "tool_call" --> DISP["_dispatch_tool"]
+    DISP -- "run_sql" --> SQL["tools.run_sql<br/>DB allowlist → sql_guard<br/>READ ONLY, timeout 8s, LIMIT"]
+    SQL --> PG[("Postgres<br/>its / smart_face / virtual_fence /<br/>anomaly / firesmoke / vms_db …")]
+    PG -- "rows / error" --> LOOP
+    DISP -- "make_chart" --> CH["charts.build_chart<br/>validate spec"]
+    CH -- "event chart" --> SSE
+    CH --> LOOP
+    LOOP{"vòng < MAX_TOOL_ROUNDS?"} -- "có" --> LLM
+    LOOP -- "hết vòng" --> TXT
+    LLM -- "text, không gọi tool" --> FT{"_force_tool?<br/>hỏi số liệu nhưng chưa query"}
+    FT -- "có (1 lần)" --> NUDGE["nhắc: phải gọi run_sql<br/>(openai: tool_choice=required)"] --> LLM
+    FT -- "không" --> TXT
+    TXT["Text trả lời"] --> CJK{"_looks_chinese?"}
+    CJK -- "có" --> REDO["_redo_vi<br/>viết lại tiếng Việt"] --> CLEAN
+    CJK -- "không" --> CLEAN["_clean<br/>bỏ think, ảnh giả, recap lộ"]
+    CLEAN -- "delta" --> SSE["SSE (AG-UI)<br/>TEXT_MESSAGE_CONTENT / CUSTOM chart"]
+    SSE --> SAVE["history.append_message<br/>lưu câu trả lời + charts"]
+    SAVE --> DONE([RUN_FINISHED → FE vẽ Chart.js])
