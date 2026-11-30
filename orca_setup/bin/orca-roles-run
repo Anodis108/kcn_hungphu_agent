@@ -1,0 +1,141 @@
+#!/usr/bin/env bash
+# orca-roles-run — DAG 5 roles (Explorer→…→Reviewer-5b) with agent-fallback
+set -euo pipefail
+_SELF="${BASH_SOURCE[0]:-$0}"
+_SELF="$(readlink -f "$_SELF" 2>/dev/null || realpath "$_SELF" 2>/dev/null || echo "$_SELF")"
+BIN="$(cd "$(dirname "$_SELF")" && pwd)"
+PLAYBOOK_ROOT="$(cd "$BIN/.." && pwd)"
+# shellcheck source=lib-orca.sh
+source "$BIN/lib-orca.sh"
+ORCA="$(resolve_orca)"
+BRIEF=""
+WORKDIR="$(pwd)"
+DRY_RUN=0
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --brief) BRIEF=$2; shift 2 ;;
+    --workdir) WORKDIR=$2; shift 2 ;;
+    --dry-run) DRY_RUN=1; shift ;;
+    -h|--help)
+      echo "Usage: orca-roles-run --brief \"...\" [--workdir PATH] [--dry-run]" >&2
+      exit 0
+      ;;
+    *) shift ;;
+  esac
+done
+[[ -n "$BRIEF" ]] || { echo "need --brief" >&2; exit 2; }
+
+ROLES_DIR="$PLAYBOOK_ROOT/roles"
+REPORT_BACK="$ROLES_DIR/_REPORT_BACK.md"
+VERIFY="$ROLES_DIR/_VERIFY.md"
+STATE="$WORKDIR/.orca-roles-run-state.json"
+TMP_SPEC="$(mktemp)"
+
+append_report() {
+  local f=$1
+  echo "" >>"$f"
+  echo "## REPORT_BACK (mandatory)" >>"$f"
+  cat "$REPORT_BACK" >>"$f"
+}
+
+append_verify() {
+  local f=$1
+  echo "" >>"$f"
+  echo "## VERIFY" >>"$f"
+  cat "$VERIFY" >>"$f"
+}
+
+resolve_agent() {
+  "$BIN/agent-fallback" resolve "$1"
+}
+
+# role_key|preferred|title|role_file|verify|claude_gate
+ROLES=(
+  "explorer|antigravity|02 Explorer (Antigravity)|01-explorer.md|0|0"
+  "planner|claude|03 Planner (Claude)|02-planner.md|0|1"
+  "implementer|cursor|04 Implementer (Cursor)|03-implementer.md|1|0"
+  "test-writer|antigravity|05 Test writer (Antigravity)|04-test-writer.md|1|0"
+  "reviewer-5a|cursor|06 Reviewer-5a (Cursor)|05-reviewer.md|1|0"
+  "reviewer-5b|claude|07 Reviewer-5b (Claude)|05-reviewer.md|1|1"
+)
+
+echo "playbook=$PLAYBOOK_ROOT"
+echo "workdir=$WORKDIR"
+echo "brief=$BRIEF"
+echo "orca=$ORCA"
+
+RUN_ID=""
+if [[ "$DRY_RUN" != 1 ]]; then
+  RUN_ID="$("$ORCA" orchestration run-current --json 2>/dev/null | python3 -c 'import json,sys;print(json.load(sys.stdin)["result"]["runId"])' 2>/dev/null || true)"
+fi
+RUN_ID="${RUN_ID:-dry-run}"
+
+python3 - "$STATE" "$RUN_ID" "$BRIEF" "$WORKDIR" <<'PY'
+import json,sys,datetime
+path,run_id,brief,workdir=sys.argv[1:5]
+json.dump({
+  "runId": run_id,
+  "brief": brief,
+  "workdir": workdir,
+  "startedAt": datetime.datetime.now().isoformat(),
+  "roles": []
+}, open(path,"w",encoding="utf-8"), indent=2)
+print(f"state={path}")
+PY
+
+for entry in "${ROLES[@]}"; do
+  IFS='|' read -r key preferred title role_file need_verify claude_gate <<<"$entry"
+  resolved="$(resolve_agent "$preferred")"
+  if [[ "$key" == "reviewer-5a" && "$resolved" == "antigravity" ]]; then
+    echo "WARN: reviewer-5a refused antigravity (test runner); using claude" >&2
+    resolved="claude"
+  fi
+  echo ""
+  echo "=== role=$key preferred=$preferred resolved=$resolved title=$title ==="
+
+  SPEC="$TMP_SPEC.$key.md"
+  {
+    echo "# Task: $title"
+    echo "Brief: $BRIEF"
+    echo "Workdir: $WORKDIR"
+    echo ""
+    cat "$ROLES_DIR/$role_file"
+  } >"$SPEC"
+  append_report "$SPEC"
+  if [[ "$need_verify" == 1 ]]; then
+    append_verify "$SPEC"
+  fi
+
+  if [[ "$claude_gate" == 1 && "$resolved" == "claude" ]]; then
+    if [[ "$DRY_RUN" == 1 ]]; then
+      echo "would: claude-session start"
+    else
+      "$BIN/claude-session" start || true
+    fi
+  fi
+
+  if [[ "$DRY_RUN" == 1 ]]; then
+    echo "would: orca orchestration worker-start --agent $resolved --task-title \"$title\" --keep-open --spec-file $SPEC"
+  else
+    "$ORCA" orchestration worker-start \
+      --agent "$resolved" \
+      --task-title "$title" \
+      --keep-open \
+      --spec-file "$SPEC" \
+      --json || echo "WARN: worker-start failed for $key" >&2
+  fi
+
+  python3 - "$STATE" "$key" "$resolved" "$title" <<'PY'
+import json,sys
+path,key,resolved,title=sys.argv[1:5]
+d=json.load(open(path,encoding="utf-8"))
+d.setdefault("roles",[]).append({"key":key,"agent":resolved,"title":title})
+json.dump(d, open(path,"w",encoding="utf-8"), indent=2)
+PY
+done
+
+rm -f "$TMP_SPEC" "$TMP_SPEC".*.md 2>/dev/null || true
+echo ""
+echo "done. After Planner / Reviewer-5b: orca-claude-after-task --run $RUN_ID"
+echo "Auto-wake: orca-coord-watch --run $RUN_ID --terminal <coordTerm> --workdir $WORKDIR"

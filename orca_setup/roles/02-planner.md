@@ -50,10 +50,10 @@ Số phase và số dòng `[ ]` = **đủ và vừa** với in-scope lần này 
 Checklist tự hỏi (trả lời ngắn trong report; sửa plan nếu fail):
 
 1. **Scope khớp** — mọi phase nằm trong in-scope / Non-goals đã chốt; việc out-of-scope không lọt vào `[ ]`.
-2. **Hạt đủ nhỏ** — mỗi `[ ]` một kết quả kiểm chứng được; không mega-task “làm cả G3”.
-3. **Acceptance / test** — mỗi phase có cách test hoặc trỏ `test-plan`; Reviewer biết pass/fail thế nào.
+2. **Lát dọc** — mỗi `[ ]` xuyên các lớp của việc đó (API, domain, storage, test; thêm UI nếu có màn hình) và tự chạy được. Cấm ticket ngang “làm hết một lớp”.
+3. **Demo** — mỗi `[ ]` có dòng `demo`: một lệnh hoặc một thao tác. Reviewer và user biết pass thế nào.
 4. **Files / touches** — phase ghi file hoặc vùng đụng; nếu song song: `parallel_ok` + `touches` + `depends` (§15g).
-5. **Thứ tự** — `depends` rõ; không yêu cầu Implementer đoán.
+5. **Thứ tự** — `depends` là lát phải xong trước, hoặc `depends: none`. Không để Implementer đoán.
 6. **Kiến trúc** — không đổi sơ đồ hệ thống trừ khi `product-spec` / user Explicit đã cho phép.
 7. **MVP** — bỏ bước “nice-to-have” khỏi checklist lần này hoặc chuyển Non-goals / wave sau.
 

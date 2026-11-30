@@ -9,21 +9,17 @@ Tuân `ORCA-AGENT-SETUP.md` §18 và `_VERIFY.md`.
 
 | Field | Value |
 |-------|-------|
-| **Agent** | Preferred **`cursor`** — fallback `antigravity` nếu hết token |
-| **Token** | Vừa |
-| **Focus** | Requirements, edge cases, missing tests vs `specs/product-spec.md` |
-| **Skills** | `using-superpowers` + `verification-before-completion`; AG overflow: `ponytail-review` |
+| **Agent** | Preferred **`cursor`** — hết token thì **Claude**, không Antigravity (Antigravity vừa chạy test) |
+| **Token** | Nhẹ (đọc gói bằng chứng, không đọc cả repo) |
+| **Focus** | Gói bằng chứng của Test writer vs `specs/product-spec.md` + `specs/test-plan.md` |
+| **Skills** | `using-superpowers` + `verification-before-completion` |
 
-### Pre-gather (Antigravity) — tiết kiệm token 5a
+### Gói bằng chứng
 
-Chi tiết: [`_PRE_GATHER.md`](_PRE_GATHER.md).
-
-- **Phase lớn / log·diff·ảnh nặng:** Coord dispatch **AG pre-gather trước** (diff lọc, smoke/test sanitized, checklist máy) → artifact `*-pre-gather.md` → **5a Cursor** chỉ đọc digest + phán `Approved`|`Blocked`.
-- **Fix-only nhỏ (2–5 file):** bỏ qua AG — 5a tự chạy tool.
-- AG **không** thay cổng review; 5a được tin evidence AG nhưng **re-run** nếu nghi / Critical.
+Chi tiết: [`_PRE_GATHER.md`](_PRE_GATHER.md). Test writer (Antigravity) để `commands_run` trong report. 5a không tự chạy lại cả suite trừ khi gói thiếu hoặc đáng ngờ.
 
 ### Cách làm (guide VN bước 7 — cổng §6c)
-1. Nếu có `*-pre-gather.md` mới: đọc digest trước. Xác nhận tool/evidence (Implementer report / pytest / digest); thiếu bằng chứng → **Blocked** hoặc tự chạy rồi mới review.
+1. Đọc gói bằng chứng của Test writer trước. Thiếu `commands_run` → **Blocked**. Chỉ tự chạy lại khi snippet mâu thuẫn hoặc finding Critical.
 2. So feature vừa làm với `specs/product-spec.md` + `specs/test-plan.md`: **what passes / what fails / what is missing**.
 3. Kiểm tra mục mới nhất `specs/task-delta.md`: **Task** đọc được mục đích (không chỉ số phase) · khớp artifacts · mỗi chỗ sửa có link `#L…` **và click nhảy đúng dòng đã đổi** (không chấp nhận toàn bộ link chỉ `#L1` trên file đã edit / file dài trừ khi thay đổi thật sự bắt đầu ở L1 và ghi chú). Thiếu mô tả / thiếu `#L` / `#L` lệch / lẫn file task khác → **Blocked** (hoặc Important nếu nhẹ). File deleted được ghi “(deleted)” là đủ.
 4. Review **đối kháng**: chỉ lỗi correctness / acceptance; không khen chung.

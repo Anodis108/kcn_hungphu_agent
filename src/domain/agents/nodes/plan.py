@@ -296,6 +296,13 @@ def plan_orchestration(question: str, sub_questions: list[str] | None=None, orig
         rewrite_plan = plan_from_rewrite_sub_questions(sub_questions or [], original=original)
         if rewrite_plan:
             return rewrite_plan
+    # Conjunction rõ (rồi cho biết / và cho biết…): ưu tiên heuristic docs+SQL trước LLM
+    # để tránh orchestrator LLM gộp thành 1 bước query_data (hồi quy golden multihop).
+    for candidate in (clean_q, (original or '').strip()):
+        if candidate and any(pat in candidate.lower() for pat in SPLIT_PATTERNS):
+            split_plan = _offline_plan_orchestration(candidate)
+            if split_plan.is_multi and len(split_plan.steps) >= 2:
+                return split_plan
     if use_offline_tools():
         return _offline_plan_orchestration(clean_q)
     try:

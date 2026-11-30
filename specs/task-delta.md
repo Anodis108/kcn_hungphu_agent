@@ -37,6 +37,65 @@ Chi tiết dài: [`change-log.md:5`](change-log.md#L5) · Plan: [`implementation
 
 > Tạm: đã ẩn mục **meta**/orca_setup/docs-only và strip link `change-log`/`task-delta`/`README`/specs living khỏi **Chạm**.
 
+## 2026-11-26 — Eval Gate PR Comment (.github/workflows/eval-gate.yml)
+- **Task:** Eval Gate PR Comment — Đăng báo cáo kết quả kiểm thử offline lên Pull Request comment bằng `actions/github-script@v7`, sử dụng marker `<!-- eval-gate-report -->` để cập nhật comment cũ thay vì spam comment mới mỗi lần commit/push, và cấu hình `continue-on-error: true` cùng permissions `pull-requests: write` giới hạn ở cấp job `eval-gate`.
+- **Đổi gì:**
+  - `.github/workflows/eval-gate.yml`: Thêm `permissions: contents: read, pull-requests: write` ở cấp job `eval-gate`.
+  - `.github/workflows/eval-gate.yml`: Thêm step `Comment report to PR` với `github-script@v7`, đọc `golden-30-offline.md` (hoặc fallback `eval-output.log`), marker `<!-- eval-gate-report -->` và update/create comment.
+- **Chạm (chỉ task này):**
+  - [`.github/workflows/eval-gate.yml:31-33`](../.github/workflows/eval-gate.yml#L31-L33) — job permissions `pull-requests: write` cho `eval-gate`
+  - [`.github/workflows/eval-gate.yml:66-104`](../.github/workflows/eval-gate.yml#L66-L104) — step `Comment report to PR` dùng github-script
+- **Cách test:** `python3 -c "import yaml; d=yaml.safe_load(open('.github/workflows/eval-gate.yml')); print('yaml ok'); print(d['jobs']['eval-gate'].get('permissions'))"`; `grep -E -n "github-script|eval-gate-report|pull-requests|continue-on-error" .github/workflows/eval-gate.yml`; `git diff .github/workflows/eval-gate.yml`.
+- **Report:** [`specs/agent-reports/20261126-094500-04a-implementer.md`](agent-reports/20261126-094500-04a-implementer.md)
+
+## 2026-11-26 — Fix-only: Điều kiện Rollback deploy.yml (Deploy safety)
+- **Task:** Fix-only deploy safety — Sửa điều kiện rollback từ `steps.deploy.outcome == 'success'` sang `steps.build.outcome == 'success'` để đảm bảo rollback luôn chạy khi step `deploy` gặp sự cố (như `/ready` timeout sau khi đã switch container) hoặc step `smoke` thất bại, đồng thời vẫn an toàn bỏ qua rollback nếu fail ở bước `build`.
+- **Đổi gì:**
+  - `.github/workflows/deploy.yml`: Sửa điều kiện `if: failure() && steps.build.outcome == 'success'`.
+- **Chạm (chỉ task này):**
+  - [`.github/workflows/deploy.yml:93`](../.github/workflows/deploy.yml#L93) — điều kiện rollback `if: failure() && steps.build.outcome == 'success'`
+- **Cách test:** `python3 -c "import yaml; yaml.safe_load(open('.github/workflows/deploy.yml')); print('yaml ok')"` (yaml ok); `grep -E -n "if: failure\(\)|steps\.(build|deploy|smoke)" .github/workflows/deploy.yml`; `git diff .github/workflows/deploy.yml`.
+- **Report:** [`specs/agent-reports/20261126-094000-04a-implementer.md`](agent-reports/20261126-094000-04a-implementer.md)
+
+## 2026-11-26 — Deploy safety — Environment & Conditional Rollback (.github/workflows/deploy.yml)
+- **Task:** Deploy safety — Cải thiện tính an toàn của pipeline deploy SSH sang VM: thêm GitHub Environment `production` để hỗ trợ manual review / approval gate trước khi SSH, tách các bước remote VM thành `build`, `deploy`, `smoke`, và siết chặt điều kiện rollback chỉ chạy khi phiên bản mới đã được kích hoạt thành công (`steps.deploy.outcome == 'success'`) và smoke test sau đó gặp lỗi.
+- **Đổi gì:**
+  - `.github/workflows/deploy.yml`: Thêm `environment: production` vào job `deploy-ssh`.
+  - `.github/workflows/deploy.yml`: Tách step ssh gộp thành 3 steps có `id: build`, `id: deploy`, `id: smoke`.
+  - `.github/workflows/deploy.yml`: Đổi điều kiện rollback thành `if: failure() && steps.deploy.outcome == 'success'`.
+- **Chạm (chỉ task này):**
+  - [`.github/workflows/deploy.yml:32`](../.github/workflows/deploy.yml#L32) — khai báo `environment: production`
+  - [`.github/workflows/deploy.yml:63-71`](../.github/workflows/deploy.yml#L63-L71) — step build image trên VM (`id: build`)
+  - [`.github/workflows/deploy.yml:73-81`](../.github/workflows/deploy.yml#L73-L81) — step deploy / activate version trên VM (`id: deploy`)
+  - [`.github/workflows/deploy.yml:83-91`](../.github/workflows/deploy.yml#L83-L91) — step smoke test trên VM (`id: smoke`)
+  - [`.github/workflows/deploy.yml:93-100`](../.github/workflows/deploy.yml#L93-L100) — step rollback có điều kiện `if: failure() && steps.deploy.outcome == 'success'`
+- **Cách test:** `python3 -c "import yaml; yaml.safe_load(open('.github/workflows/deploy.yml')); print('yaml ok')"` (yaml ok); `grep -E -n "environment:|steps\.(build|deploy|smoke)|if: failure\(\)" .github/workflows/deploy.yml`; `git diff .github/workflows/deploy.yml`.
+- **Report:** [`specs/agent-reports/20261126-093500-04a-implementer.md`](agent-reports/20261126-093500-04a-implementer.md)
+
+## 2026-11-25 — 24.1 — Tối ưu hóa Eval Golden & Smoke (Eval opt 24.1)
+- **Task:** 24.1 — Tối ưu hóa phản hồi OOS (luôn kèm OUT_OF_SCOPE_REPLY), echo nhóm xe máy/ô tô khi số liệu rỗng, ưu tiên heuristic multihop split trước LLM orchestrator, và cấu hình prompt orchestrator v2, đưa pass-rate eval gate đạt 100% (33/33 pass) và thông qua smoke test stack local :8010.
+- **Đổi gì:**
+  - `src/domain/agents/nodes/inline_respond.py`: Thêm `_out_of_scope_reply` trả về trực tiếp `OUT_OF_SCOPE_REPLY` (kèm giờ VN nếu hỏi ngày/giờ), bỏ qua gọi LLM.
+  - `src/domain/guardrails/checks.py`: Thêm nhận diện và echo loại xe ("xe máy", "ô tô", "xe tải", "xe buýt") vào `empty_stat_reply`.
+  - `src/domain/agents/nodes/plan.py`: Kiểm tra `SPLIT_PATTERNS` và chạy `_offline_plan_orchestration` trước LLM.
+  - `resource/prompts/orchestrator/v2.yaml`: Prompt orchestrator v2.
+  - `resource/prompts/orchestrator/production.txt`: Trỏ v2.
+  - `tests/hermetic/test_empty_stat_vehicle_echo.py`: Unit test hermetic cho `empty_stat_reply` echo xe máy/ô tô.
+  - `tests/hermetic/test_inline_rewrite.py`: Cập nhật assert OOS cho `OUT_OF_SCOPE_REPLY` và skip LLM.
+  - Cập nhật plan, change-log, handoff.
+- **Chạm (chỉ task này):**
+  - [`src/domain/agents/nodes/inline_respond.py:25-40`](../src/domain/agents/nodes/inline_respond.py#L25-L40) — `_out_of_scope_reply` và OOS direct return
+  - [`src/domain/guardrails/checks.py:301-316`](../src/domain/guardrails/checks.py#L301-L316) — echo categories xe máy/ô tô trong `empty_stat_reply`
+  - [`src/domain/agents/nodes/plan.py:299-305`](../src/domain/agents/nodes/plan.py#L299-L305) — ưu tiên heuristic multihop split trước LLM
+  - [`resource/prompts/orchestrator/production.txt:1`](../resource/prompts/orchestrator/production.txt#L1) — trỏ v2
+  - [`resource/prompts/orchestrator/v2.yaml:1`](../resource/prompts/orchestrator/v2.yaml#L1) — orchestrator prompt template v2
+  - [`tests/hermetic/test_empty_stat_vehicle_echo.py:1`](../tests/hermetic/test_empty_stat_vehicle_echo.py#L1) — unit test hermetic echo xe máy/ô tô
+  - [`tests/hermetic/test_inline_rewrite.py:43-73`](../tests/hermetic/test_inline_rewrite.py#L43-L73) — cập nhật test cases OOS
+  - [`specs/implementation-plan.md:16`](../specs/implementation-plan.md#L16) — trạng thái wave 24.1
+  - [`specs/implementation-plan.md:22-35`](../specs/implementation-plan.md#L22-L35) — phase 24.1 checklist & metadata
+- **Cách test:** `env -u OPENAI_API_KEY DB_HOST= IAM_REQUIRED=false PYTHONPATH=. pytest tests/hermetic/test_inline_rewrite.py tests/hermetic/test_empty_stat_vehicle_echo.py -q` (12 passed); `set -a && source .env && set +a && PYTHONPATH=.:resource python resource/eval/run.py --no-judge --gate --baseline resource/eval/results/baseline.json` (33/33 pass, 100.0%); `python deploy/smoke.py --url http://127.0.0.1:8010 --ask --token "$TOKEN"` (SMOKE PASS).
+- **Report:** [`specs/agent-reports/20261125-174500-04a-implementer.md`](agent-reports/20261125-174500-04a-implementer.md)
+
 ## 2026-11-25 — 23.4 — Gom API/serving & phân hệ Integration DB (test collapse)
 - **Task:** 23.4 — Gom và đổi tên các test files trong `tests/integration_db/` theo cấu trúc capability tối giản (`test_<cap>_db.py`), bảo toàn 100% số test cases (583 tests thuộc Phase 23.4, toàn bộ suite integration_db là 705 tests qua 12 files).
 - **Đổi gì:**

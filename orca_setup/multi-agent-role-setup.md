@@ -94,14 +94,14 @@ grep -q '.local/bin' ~/.bashrc || echo 'export PATH="$HOME/.local/bin:$PATH"' >>
 
 | # | Session | AI | Token | Việc |
 |---|---------|-----|-------|------|
-| 1 | Explorer | Antigravity | Nặng | Đọc repo → `REPO_DIGEST.md` |
+| 1 | Explorer | Antigravity | Nặng (một lần / wave) | Đọc repo → `REPO_DIGEST.md` |
 | 2 | Planner | Claude (plan) | Nhẹ | Digest → `specs/` (guide VN) → **logout Claude** |
-| 3 | Implementer | Antigravity | Nặng nhất | Worktree `new-child`, **một** task `[ ]` rồi dừng chờ review |
-| 4 | Test writer | Cursor | Vừa | Test từ acceptance **cùng** task (song song 3) |
-| 5a | Reviewer | Cursor | Vừa | pass/fail/missing vs spec → `Approved`\|`Blocked` (cổng SDD) |
-| 5b | Reviewer | Claude | Nhẹ | Filtered diff → **logout Claude** |
+| 3 | Implementer | Cursor | ~30% | **Một** task `[ ]`, diff nhỏ, rồi dừng |
+| 4 | Test writer | Antigravity | ~70% | Test + chạy + gói bằng chứng cùng task (song song 3). Hết quota: re-auth pane 05, không sang Cursor |
+| 5a | Reviewer | Cursor | Nhẹ | Đọc gói bằng chứng vs spec → `Approved`\|`Blocked` |
+| 5b | Reviewer | Claude | Nhẹ | Logic nhạy cảm → **logout Claude** |
 
-**Cổng SDD (bắt buộc):** Implement → Review → Fix-only nếu Blocked → `Approved` → mới task kế. Chi tiết: `ORCA-AGENT-SETUP.md` §6c.
+**Cổng SDD (bắt buộc):** Implement → Test (proof) → Review → Fix-only nếu Blocked → `Approved` → user bấm `demo` → lát kế. Mỗi `[ ]` là lát dọc (`layers`, `demo`, `depends`). Chi tiết: `ORCA-AGENT-SETUP.md` §6c.
 
 Chi tiết prompt: `roles/0N-*.md`.
 
@@ -223,7 +223,7 @@ Sau đó `stop` dùng `account rm` sạch hơn; vẫn kết hợp `--archive-sys
 | `stop` rồi Claude vẫn chạy được | Kiểm tra `~/.claude/.credentials.json` còn không; chạy lại với `--archive-system` |
 | `start` đòi browser | Đúng thiết kế — hoàn tất login rồi tiếp |
 | Quota vẫn đầy sau logout | Bình thường — logout không reset Anthropic window |
-| `worker-start` tạo session Cursor thừa | Chỉ dùng `orca-roles-run` / dispatch vào terminal sẵn có; không `worker-start --agent cursor` ngoài vai 4/5a |
+| `worker-start` tạo session Cursor thừa | Dispatch vào pane sẵn: Cursor là Implementer (04) và Reviewer-5a (06); Antigravity là Explorer (02) và Test (05) |
 | `new-child` bị từ chối | Cập nhật Orca; script đã truyền `--name impl-HHMMSS` |
 | Antigravity vẫn login sau quit | Cần sign-out trong Settings > AI Provider Accounts (`--all` chỉ nhắc) |
 

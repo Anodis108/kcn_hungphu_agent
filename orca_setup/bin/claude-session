@@ -1,0 +1,155 @@
+#!/usr/bin/env bash
+# claude-session — start/stop/status Claude auth for Orca playbook
+# stop archives system ~/.claude/.credentials.json when needed
+set -euo pipefail
+_SELF="${BASH_SOURCE[0]:-$0}"
+_SELF="$(readlink -f "$_SELF" 2>/dev/null || realpath "$_SELF" 2>/dev/null || echo "$_SELF")"
+PLAYBOOK_ROOT="$(cd "$(dirname "$_SELF")/.." && pwd)"
+# shellcheck source=lib-orca.sh
+source "$(dirname "$_SELF")/lib-orca.sh"
+ORCA="$(resolve_orca)"
+CRED="${HOME}/.claude/.credentials.json"
+ARCHIVE_DIR="${HOME}/.claude"
+DRY_RUN=0
+YES=0
+RUN_ID=""
+ARCHIVE_SYSTEM=0
+
+usage() {
+  cat >&2 <<EOF
+Usage:
+  claude-session start
+  claude-session stop [--yes] [--run RUN] [--archive-system] [--dry-run]
+  claude-session status
+EOF
+  exit 2
+}
+
+while [[ $# -gt 0 ]]; do
+  case "${1:-}" in
+    start|stop|status) CMD=$1; shift ;;
+    --yes|-y) YES=1; shift ;;
+    --run) RUN_ID=$2; shift 2 ;;
+    --archive-system) ARCHIVE_SYSTEM=1; shift ;;
+    --dry-run) DRY_RUN=1; shift ;;
+    -h|--help) usage ;;
+    *) shift ;;
+  esac
+done
+CMD="${CMD:-}"
+
+list_managed_claude() {
+  local tmp
+  tmp="$(mktemp)"
+  "$ORCA" account list --json >"$tmp" 2>/dev/null || { rm -f "$tmp"; return 0; }
+  python3 - "$tmp" <<'PY' 2>/dev/null || true
+import json,sys
+d=json.load(open(sys.argv[1],encoding="utf-8"))
+r=d.get("result",d)
+accounts=r.get("accounts") if isinstance(r,dict) else (r if isinstance(r,list) else [])
+for a in accounts or []:
+  if not isinstance(a,dict): continue
+  ag=str(a.get("agent") or a.get("provider") or "").lower()
+  if "claude" not in ag: continue
+  print(a.get("id") or a.get("accountId") or a.get("email") or "")
+PY
+  rm -f "$tmp"
+}
+
+archive_system_creds() {
+  if [[ ! -f "$CRED" ]]; then
+    echo "no system credentials at $CRED"
+    return 0
+  fi
+  local dest="${CRED}.playbook-archived.$(date +%Y%m%d%H%M%S)"
+  if [[ "$DRY_RUN" == 1 ]]; then
+    echo "would mv $CRED -> $dest"
+    return 0
+  fi
+  mv "$CRED" "$dest"
+  echo "archived $dest"
+}
+
+restore_latest_archive() {
+  local latest
+  latest="$(ls -t "${CRED}".playbook-archived.* 2>/dev/null | head -1 || true)"
+  if [[ -z "$latest" ]]; then
+    return 1
+  fi
+  if [[ "$DRY_RUN" == 1 ]]; then
+    echo "would restore $latest -> $CRED"
+    return 0
+  fi
+  mkdir -p "$(dirname "$CRED")"
+  mv "$latest" "$CRED"
+  echo "restored $CRED"
+  return 0
+}
+
+do_status() {
+  echo "orca=$ORCA"
+  if [[ -f "$CRED" ]]; then
+    echo "system_credentials=PRESENT path=$CRED"
+  else
+    echo "system_credentials=ABSENT"
+    ls -t "${CRED}".playbook-archived.* 2>/dev/null | head -3 | sed 's/^/archive=/' || true
+  fi
+  echo "managed_claude:"
+  local ids
+  ids="$(list_managed_claude)"
+  if [[ -z "$ids" ]]; then
+    echo "  (none)"
+  else
+    echo "$ids" | sed 's/^/  /'
+  fi
+}
+
+do_start() {
+  if [[ -f "$CRED" ]]; then
+    echo "system credentials already present"
+    return 0
+  fi
+  if restore_latest_archive; then
+    return 0
+  fi
+  echo "No credentials — run interactive: $ORCA account add --agent claude"
+  if [[ "$DRY_RUN" == 1 ]]; then
+    echo "would: $ORCA account add --agent claude"
+    return 0
+  fi
+  "$ORCA" account add --agent claude
+}
+
+do_stop() {
+  if [[ "$YES" != 1 && "$DRY_RUN" != 1 ]]; then
+    echo "Refuse stop without --yes (or use --dry-run)" >&2
+    exit 1
+  fi
+  if [[ -n "$RUN_ID" ]]; then
+    if [[ "$DRY_RUN" == 1 ]]; then
+      echo "would: orchestration worker-stop for claude on run=$RUN_ID"
+    else
+      "$ORCA" orchestration worker-stop --run "$RUN_ID" --agent claude 2>/dev/null || true
+    fi
+  fi
+  local id
+  while IFS= read -r id; do
+    [[ -n "$id" ]] || continue
+    if [[ "$DRY_RUN" == 1 ]]; then
+      echo "would: orca account rm --agent claude --account $id"
+    else
+      "$ORCA" account rm --agent claude --account "$id" 2>/dev/null || \
+        "$ORCA" account rm --account "$id" 2>/dev/null || true
+    fi
+  done < <(list_managed_claude)
+  if [[ "$ARCHIVE_SYSTEM" == 1 ]]; then
+    archive_system_creds
+  fi
+}
+
+case "$CMD" in
+  start) do_start ;;
+  stop) do_stop ;;
+  status) do_status ;;
+  *) usage ;;
+esac

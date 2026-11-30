@@ -1,15 +1,15 @@
 # Role 03 — Implementer
 
-**SESSION TITLE (exact):** `04 Implementer (Antigravity)`
+**SESSION TITLE (exact):** `04 Implementer (Cursor)`
 
 
 | Field | Value |
 |-------|-------|
-| **Agent** | `antigravity` |
-| **Token** | Nặng nhất (heaviest) |
-| **Worktree** | `new-child` (worktree riêng) |
+| **Agent** | Preferred `cursor` — fallback `antigravity` chỉ khi Cursor hết token (việc viết ~30%) |
+| **Token** | ~30% (một task, diff nhỏ) |
+| **Worktree** | `current`. `new-child` chỉ khi brief ghi rõ |
 | **Parallel** | ∥ Test writer trên **cùng** task; ∥ Implementer lane khác chỉ khi plan `parallel_ok` + `touches` disjoint (§15g). Tab: `04a`/`04b` |
-| **Skills** | **`ponytail` (full)** bắt buộc trước mỗi task; `verification-before-completion`; Fix-only → `systematic-debugging`; test mới → `test-driven-development`. AG skill dir: `~/.gemini/antigravity/skills`. |
+| **Skills** | **`ponytail` (full)** trên pane Cursor trước mỗi task; `verification-before-completion`; Fix-only → `systematic-debugging`. Không ôm suite test — việc đó là Test writer. |
 
 ## Input
 - `specs/product-spec.md`, `specs/implementation-plan.md` (alias `SPEC.md`/`PLAN.md` nếu còn)
@@ -24,7 +24,7 @@
 - Sau task: tick `implementation-plan` + `change-log` + `task-delta`; nếu task đổi quy ước playbook → cập nhật luôn `orca_setup/` (roles / ORCA-AGENT-SETUP / AGENTS) cho khớp
 - Nếu task gắn G0–G17: cập nhật hàng tương ứng trong `specs/gap-analysis-quy-trinh-product-agent.md` (§0 Protocol) — hoặc ghi rõ sẽ cập nhật sau Reviewer `Approved`
 - Test/lint xanh theo tiêu chí trong plan
-- `next_hint` trong report: **chờ Reviewer-5a** (không tự đề xuất task kế)
+- `next_hint` trong report: **Test writer gom proof** rồi Reviewer-5a (không tự đề xuất task kế)
 
 ## Done when
 - Đúng một task/phase được hoàn thành và tick
@@ -38,7 +38,7 @@
 ## Prompt skeleton
 
 ```text
-You are Implementer (Antigravity). Before coding: invoke skill
+You are Implementer (Cursor). Before coding: invoke skill
 ponytail (full) — smallest complete diff, YAGNI. Read AGENTS.md and
 specs/. Implement ONLY the one unchecked task named in the brief.
 Summarize what/files/how-test. After: tick checklist, update
@@ -48,7 +48,8 @@ files; THIS task only; no pasted diffs). Sync orca_setup/ if playbook
 rules changed. If the task maps to G0–G17 update
 specs/gap-analysis-quy-trinh-product-agent.md (or note pending until
 Approved). Verify with the plan's test commands before worker_done.
-STOP — do not start the next task; next_hint must be Reviewer-5a.
+STOP — do not start the next task; next_hint must be Test writer
+(proof packet) then Reviewer-5a.
 If Fix-only: fix only listed issues for the same task.
 ```
 

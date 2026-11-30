@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# orca-quit-logout — clear Claude (primary) when Orca app exits
+set -euo pipefail
+_SELF="${BASH_SOURCE[0]:-$0}"
+_SELF="$(readlink -f "$_SELF" 2>/dev/null || realpath "$_SELF" 2>/dev/null || echo "$_SELF")"
+BIN="$(cd "$(dirname "$_SELF")" && pwd)"
+ALL=0
+DRY_RUN=0
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --all|--all-logout) ALL=1; shift ;;
+    --dry-run) DRY_RUN=1; shift ;;
+    *) shift ;;
+  esac
+done
+ARGS=(stop --yes --archive-system)
+[[ "$DRY_RUN" == 1 ]] && ARGS+=(--dry-run)
+"$BIN/claude-session" "${ARGS[@]}"
+if [[ "$ALL" == 1 ]]; then
+  echo "note: Antigravity/Cursor logout is best-effort — sign out in Settings > AI Provider Accounts if needed"
+fi

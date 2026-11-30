@@ -290,12 +290,29 @@ _DISCLAIMER = " (Lưu ý: số liệu chưa xác minh được với dữ liệu
 def empty_stat_reply(question: str = "") -> str:
     """Câu trả lời chuẩn khi tool/SQL không có số liệu — luôn ghi rõ 0."""
     q = (question or "").strip()
+    q_low = q.lower()
     plate_match = re.search(r"\b\d{2}[A-Za-z0-9\.\-]{4,8}\b", q)
     if plate_match:
         plate = plate_match.group(0).upper()
         return (
             f"Không có dữ liệu lịch sử di chuyển của biển số {plate} trong khoảng thời gian/điều kiện đã cho "
             f"(ghi nhận 0 lượt / 0 kết quả)."
+        )
+    # Echo loại phương tiện được hỏi (golden must_include 'xe máy'/'ô tô' khi empty).
+    cats: list[str] = []
+    if any(k in q_low for k in ("xe máy", "xe may", "motorcycle")):
+        cats.append("xe máy")
+    if any(k in q_low for k in ("ô tô", "o to", "xe hơi", "car")):
+        cats.append("ô tô")
+    if any(k in q_low for k in ("xe tải", "xe tai", "truck")):
+        cats.append("xe tải")
+    if any(k in q_low for k in ("xe buýt", "bus")):
+        cats.append("xe buýt")
+    if cats:
+        listed = ", ".join(cats)
+        return (
+            f"Không có dữ liệu khớp câu hỏi trong khoảng thời gian/điều kiện đã cho "
+            f"cho các nhóm {listed} (ghi nhận 0 lượt / 0 kết quả)."
         )
     return (
         "Không có dữ liệu khớp câu hỏi trong khoảng thời gian/điều kiện đã cho "

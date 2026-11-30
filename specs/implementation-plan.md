@@ -13,8 +13,42 @@
 **Trạng thái v22 (Test layout hermetic/db/live):** grill Approved 2026-11-25 — § v22.  
 **Trạng thái v22.2 (Remove gRPC):** grill Approved 2026-11-25 — xóa Phase 19.9 (superseded).  
 **Trạng thái v23 (13.5 + tối giản tests + dọn src test-only):** grill Approved 2026-11-25 — design `specs/v23-test-simplify-design.md`.  
+**Trạng thái v24 (Eval opt 24.1):** 24.1 done — 33/33 (100%) eval pass gate + smoke pass.  
 **Nguồn:** `specs/product-spec.md`, `resource/knowledge_handbook/Spec Driven Development Guide - Vietnamese.md`  
 **Quy tắc:** Mặc định một phase `[ ]` mỗi Implementer lane; tick + `change-log` sau khi xong. **Ngoại lệ §15g:** nhiều lane khi `parallel_ok` + `touches` disjoint + `depends` đã Approved — mỗi lane vẫn Review riêng. **Task mới → checklist + metadata parallel trước khi code.** Mỗi lần Planner thêm/sửa wave: **bắt buộc tự review plan** (`orca_setup` §6d / guide VN bước 3) — số phase/`[ ]` theo scope lần đó, **không** cố định theo ví dụ 7 mục greenfield. Ràng buộc wave: **không đổi sơ đồ hệ thống** (giữ SSE web + graph); ponytail = diff nhỏ nhất.
+
+---
+
+## Quy ước Tracer Bullet (tính năng MỚI — từ 2026-11-26)
+
+- **Phạm vi:** chỉ tính năng mới. Không cắt lại task `[x]` cũ hay gap cũ (G3/G9/G14). **Ngoại lệ:** wave refactor / gom test / ops / docs (vd v23.x) không bắt buộc tracer.
+- Mỗi `[ ]` tính năng mới = **một lát dọc (tracer bullet)** chạy end-to-end: UI hoặc entrypoint → API/agent → DB/store (nếu có).
+- Mỗi lát có ≥ 1 kiểm chứng tự động (integration hoặc e2e nhỏ) + acceptance đo được.
+- **Cấm** chia kiểu "tất cả DB" → "tất cả API" → "tất cả UI" cho tính năng mới.
+- Nhãn **`AFK: true`** = agent tự code + test xong, không cần quyết định / secret / duyệt mắt. **`AFK: false`** = cần user quyết định, cấu hình cloud/secret, hoặc duyệt UI.
+- Giữ `[ ]`/`[x]` + Reviewer gate như cũ; Implementer **không** tự commit/push trong task.
+
+**Ví dụ minh họa (không phải task thật):** thumbs-down kèm lý do
+
+- [ ] Lát 1 — `AFK: true`: nút 👎 trên web gửi `reason` → `POST /api/feedback` lưu field `reason` → `GET /api/feedback` trả lại; test integration (TestClient) post rồi get thấy `reason`.
+- [ ] Lát 2 — `AFK: true`: `scripts/feedback_to_golden.py` đưa `reason` vào draft golden YAML; test: 1 feedback 👎 có reason → draft chứa reason.
+- [ ] Lát 3 — `AFK: false`: user duyệt UX nhập lý do trên web (smoke tay).
+
+
+## v24 — Tối ưu hóa Eval Golden & Smoke (Eval opt 24.1)
+
+| Task | depends | group | parallel_ok | touches |
+|:--:|:--:|:--:|:--:|---|
+| **24.1** | v23 Approved | P1 | no | `src/domain/agents/nodes/inline_respond.py`, `src/domain/agents/nodes/plan.py`, `src/domain/guardrails/checks.py`, `resource/prompts/orchestrator/v2.yaml`, `resource/prompts/orchestrator/production.txt`, `tests/hermetic/test_empty_stat_vehicle_echo.py`, `tests/hermetic/test_inline_rewrite.py`, `deploy/release.sh`, `deploy/smoke.py` |
+
+### Phase 24.1 — Eval optimization (OOS / empty vehicle echo / multihop split / orchestrator v2 prompt)
+
+- [x] OOS: `src/domain/agents/nodes/inline_respond.py` luôn trả `OUT_OF_SCOPE_REPLY` (+ giờ VN nếu hỏi thời gian/thời tiết), không soft-redirect LLM; tests `tests/hermetic/test_inline_rewrite.py` cập nhật.
+- [x] Empty vehicle echo: `src/domain/guardrails/checks.py` `empty_stat_reply` echo "xe máy"/"ô tô" khi câu hỏi chứa từ khóa; tạo unit test hermetic `tests/hermetic/test_empty_stat_vehicle_echo.py`.
+- [x] Multihop split: `src/domain/agents/nodes/plan.py` ưu tiên `_offline_plan_orchestration` khi câu hỏi khớp `SPLIT_PATTERNS` để tránh LLM gộp thành 1 bước query_data.
+- [x] Prompt: `resource/prompts/orchestrator/v2.yaml` + `production.txt` trỏ `v2`.
+- [x] Deploy & Smoke: Build và deploy `chatkcn` lên container `:8010`; chạy `deploy/smoke.py --url http://127.0.0.1:8010 --ask --token "$TOKEN"` đạt SMOKE PASS (health, ready, ask chứa 'ngoài phạm vi').
+- **Test:** `PYTHONPATH=.:resource python resource/eval/run.py --no-judge --gate --baseline resource/eval/results/baseline.json` đạt **33/33 pass (100.0%)** vs baseline 90.0% (EVAL GATE PASSED).
 
 ---
 

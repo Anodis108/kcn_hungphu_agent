@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+# orca-open — launch Orca; on exit run quit-logout (Claude archive)
+set -euo pipefail
+_SELF="${BASH_SOURCE[0]:-$0}"
+_SELF="$(readlink -f "$_SELF" 2>/dev/null || realpath "$_SELF" 2>/dev/null || echo "$_SELF")"
+BIN="$(cd "$(dirname "$_SELF")" && pwd)"
+# shellcheck source=lib-orca.sh
+source "$BIN/lib-orca.sh"
+ORCA="$(resolve_orca)"
+ALL_LOGOUT=0
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --all-logout) ALL_LOGOUT=1; shift ;;
+    *) shift ;;
+  esac
+done
+
+"$ORCA" open 2>/dev/null || "$ORCA" 2>/dev/null || true
+# Poll until app not running
+while true; do
+  running="$("$ORCA" status --json 2>/dev/null | python3 -c 'import json,sys
+try:
+  d=json.load(sys.stdin)
+  print("1" if d.get("result",{}).get("app",{}).get("running") else "0")
+except Exception:
+  print("0")' 2>/dev/null || echo 0)"
+  if [[ "$running" != "1" ]]; then
+    break
+  fi
+  sleep 5
+done
+if [[ "$ALL_LOGOUT" == 1 ]]; then
+  "$BIN/orca-quit-logout" --all
+else
+  "$BIN/orca-quit-logout"
+fi

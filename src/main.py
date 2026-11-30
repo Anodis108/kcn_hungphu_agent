@@ -83,6 +83,7 @@ def run_agent_stream(
 from src.api.routers import (
     agent_router,
     auth_router,
+    chatbot_router,
     feedback_router,
     memory_router,
     meta_router,
@@ -113,6 +114,7 @@ app.include_router(sessions_router)
 app.include_router(memory_router)
 app.include_router(feedback_router)
 app.include_router(agent_router)
+app.include_router(chatbot_router)
 
 FRONTEND_DIR = Path(__file__).resolve().parent.parent / "frontend"
 

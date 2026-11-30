@@ -40,40 +40,37 @@ def test_generate_inline_response_offline_chat():
 
 
 def test_generate_inline_response_offline_out_of_scope_date():
-    """Offline out_of_scope câu hỏi ngày giờ trả về ngày hiện tại và định hướng VMS."""
+    """OOS câu hỏi ngày giờ: kèm giờ VN + bắt buộc 'ngoài phạm vi' (golden)."""
     with patch("src.domain.agents.nodes.inline_respond.use_offline_tools", return_value=True):
         ans = generate_inline_response("hôm nay là ngày bao nhiêu", intent="out_of_scope")
         assert "Hôm nay là" in ans
-        assert "VMS KCN Hưng Phú" in ans
-        assert any(kw in ans.lower() for kw in ("xe", "an ninh"))
+        assert "ngoài phạm vi" in ans
+        assert "VMS" in ans or "AIOC" in ans
 
 
 def test_generate_inline_response_offline_out_of_scope_general():
-    """Offline out_of_scope câu hỏi chung chung trả về định hướng VMS."""
+    """OOS chung: luôn OUT_OF_SCOPE_REPLY (must_include golden)."""
     with patch("src.domain.agents.nodes.inline_respond.use_offline_tools", return_value=True):
-        ans = generate_inline_response("thời tiết hôm nay thế nào", intent="out_of_scope")
-        assert "VMS" in ans
-        assert any(kw in ans.lower() for kw in ("xe", "vùng cấm", "khuôn mặt", "aioc"))
+        ans = generate_inline_response("viết bài thơ về mùa thu", intent="out_of_scope")
+        assert "ngoài phạm vi" in ans
+        assert "VMS" in ans or "AIOC" in ans
 
 
-def test_generate_inline_response_online():
-    """Online invoke_text gọi LLM sinh câu trả lời có định hướng dẫn dắt."""
-    mock_llm_reply = (
-        "Hôm nay là ngày 25/09/2026. Chuyên môn chính của tôi là hỗ trợ giám sát camera VMS KCN Hưng Phú. "
-        "Bạn có muốn kiểm tra lượng xe vào hôm nay không?"
-    )
+def test_generate_inline_response_online_oos_skips_llm():
+    """OOS không gọi LLM — trả OUT_OF_SCOPE_REPLY (khớp smoke/golden)."""
     with patch("src.domain.agents.nodes.inline_respond.use_offline_tools", return_value=False), \
-         patch("src.domain.agents.nodes.inline_respond.invoke_text", return_value=mock_llm_reply):
-        ans = generate_inline_response("hôm nay là ngày bao nhiêu", intent="out_of_scope")
-        assert ans == mock_llm_reply
+         patch("src.domain.agents.nodes.inline_respond.invoke_text") as mock_llm:
+        ans = generate_inline_response("Thời tiết Hà Nội hôm nay thế nào?", intent="out_of_scope")
+        mock_llm.assert_not_called()
+        assert "ngoài phạm vi" in ans
 
 
 def test_generate_inline_response_fallback_on_error():
-    """Khi LLM gặp ngoại lệ, generate_inline_response tự động fallback sang phản hồi an toàn."""
+    """Chat vẫn fallback an toàn khi LLM lỗi; OOS không phụ thuộc LLM."""
     with patch("src.domain.agents.nodes.inline_respond.use_offline_tools", return_value=False), \
          patch("src.domain.agents.nodes.inline_respond.invoke_text", side_effect=RuntimeError("LLM connection timeout")):
         ans = generate_inline_response("thời tiết hôm nay thế nào", intent="out_of_scope")
-        assert "VMS KCN Hưng Phú" in ans
+        assert "ngoài phạm vi" in ans
         assert "Hôm nay là" in ans
 
 

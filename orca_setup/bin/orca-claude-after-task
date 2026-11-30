@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# orca-claude-after-task — Stop Claude + archive after Planner / Reviewer-5b
+set -euo pipefail
+_SELF="${BASH_SOURCE[0]:-$0}"
+_SELF="$(readlink -f "$_SELF" 2>/dev/null || realpath "$_SELF" 2>/dev/null || echo "$_SELF")"
+BIN="$(cd "$(dirname "$_SELF")" && pwd)"
+RUN_ID=""
+DRY_RUN=0
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --run) RUN_ID=$2; shift 2 ;;
+    --dry-run) DRY_RUN=1; shift ;;
+    -h|--help)
+      echo "Usage: orca-claude-after-task --run <runId> [--dry-run]" >&2
+      exit 0
+      ;;
+    *) shift ;;
+  esac
+done
+[[ -n "$RUN_ID" ]] || { echo "need --run <runId>" >&2; exit 2; }
+ARGS=(stop --yes --run "$RUN_ID" --archive-system)
+[[ "$DRY_RUN" == 1 ]] && ARGS+=(--dry-run)
+"$BIN/claude-session" "${ARGS[@]}"
